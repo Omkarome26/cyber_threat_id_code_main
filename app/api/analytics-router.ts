@@ -1,57 +1,92 @@
 import { z } from "zod";
+import { optionalIpSchema, optionalPortSchema } from "@contracts/validation";
+import { analyzeThreatHeuristic } from "./lib/heuristic";
 import { createRouter, authedQuery } from "./middleware";
-import { getThreatStats } from "./queries/threats";
+import { findRecentDetectionFeed, getThreatStats } from "./queries/threats";
+
+const threatTypeEnum = z.enum([
+  "ddos",
+  "malware",
+  "phishing",
+  "unauthorized_access",
+  "ransomware",
+  "sql_injection",
+  "xss",
+  "data_exfiltration",
+  "botnet",
+  "insider_threat",
+]);
 
 export const analyticsRouter = createRouter({
   overview: authedQuery.query(() => getThreatStats()),
 
-  mlPredictions: authedQuery
+  heuristicSummary: authedQuery.query(async () => {
+    const stats = await getThreatStats();
+    const benignCount = Math.max(0, stats.total - stats.malicious - stats.suspicious);
+
+    return {
+      engineName: "Heuristic Rule Engine v1.0",
+      isHeuristic: true,
+      totalAnalyzed: stats.total,
+      maliciousCount: stats.malicious,
+      suspiciousCount: stats.suspicious,
+      benignCount,
+      avgConfidence: stats.avgConfidence,
+      activeCount: stats.active,
+      mitigatedCount: stats.mitigated,
+      typeDistribution: stats.typeDistribution,
+      mitreTacticDistribution: stats.mitreTacticDistribution,
+      severityDistribution: stats.severityDistribution,
+      timeline: stats.timeline,
+    };
+  }),
+
+  analyzeIndicator: authedQuery
     .input(
       z.object({
-        threatType: z.string().optional(),
-      }).optional()
+        title: z.string().trim().optional(),
+        description: z.string().trim().optional(),
+        threatType: threatTypeEnum.optional(),
+        sourceIp: optionalIpSchema,
+        targetIp: optionalIpSchema,
+        port: optionalPortSchema,
+        protocol: z.string().trim().max(20).optional(),
+      })
     )
-    .query(async () => {
-      const stats = await getThreatStats();
+    .mutation(({ input }) => analyzeThreatHeuristic(input)),
+
+  // Real detection feed sourced from recorded threats in MySQL + heuristic scoring
+  detectionFeed: authedQuery.query(async () => {
+    const rows = await findRecentDetectionFeed(12);
+    return rows.map((t) => {
+      const heuristic = analyzeThreatHeuristic({
+        title: t.title,
+        description: t.description ?? undefined,
+        threatType: t.threatType,
+        sourceIp: t.sourceIp ?? undefined,
+        targetIp: t.targetIp ?? undefined,
+        port: t.port ?? undefined,
+        protocol: t.protocol ?? undefined,
+      });
 
       return {
-        totalAnalyzed: stats.total,
-        maliciousCount: stats.malicious,
-        suspiciousCount: stats.suspicious,
-        benignCount: stats.total - stats.malicious - stats.suspicious,
-        accuracy: 0.94,
-        precision: 0.91,
-        recall: 0.88,
-        f1Score: 0.89,
-        modelVersion: "v2.4.1",
-        lastTrainingDate: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000),
-        typeDistribution: stats.typeDistribution,
-        severityDistribution: stats.severityDistribution,
-        timeline: stats.timeline,
+        id: t.id,
+        label: t.title,
+        type: t.threatType,
+        severity: t.severity,
+        status: t.status,
+        sourceIp: t.sourceIp || "-",
+        targetIp: t.targetIp || "-",
+        port: t.port,
+        protocol: t.protocol,
+        prediction: t.mlPrediction,
+        confidence: t.confidence ?? heuristic.confidence,
+        heuristicScore: heuristic.score,
+        mitreTactic: t.mitreTactic || heuristic.mitreTactic,
+        mitreTechnique: t.mitreTechnique || heuristic.mitreTechnique,
+        signals: heuristic.signals,
+        timestamp: t.createdAt,
       };
-    }),
-
-  // Simulate real-time detection feed
-  detectionFeed: authedQuery
-    .query(() => {
-      const threatTypes = [
-        { type: "ddos", label: "DDoS Attack", severity: "critical" as const, confidence: 0.95 },
-        { type: "malware", label: "Malware Communication", severity: "high" as const, confidence: 0.88 },
-        { type: "phishing", label: "Phishing Attempt", severity: "medium" as const, confidence: 0.76 },
-        { type: "unauthorized_access", label: "Unauthorized Access", severity: "high" as const, confidence: 0.91 },
-        { type: "ransomware", label: "Ransomware Activity", severity: "critical" as const, confidence: 0.97 },
-        { type: "sql_injection", label: "SQL Injection", severity: "high" as const, confidence: 0.85 },
-        { type: "xss", label: "Cross-Site Scripting", severity: "medium" as const, confidence: 0.72 },
-        { type: "data_exfiltration", label: "Data Exfiltration", severity: "critical" as const, confidence: 0.93 },
-      ];
-
-      return threatTypes.map((t, i) => ({
-        id: i + 1,
-        ...t,
-        timestamp: new Date(Date.now() - i * 15 * 60 * 1000),
-        sourceIp: `192.168.${Math.floor(Math.random() * 255)}.${Math.floor(Math.random() * 255)}`,
-        targetIp: `10.0.${Math.floor(Math.random() * 255)}.${Math.floor(Math.random() * 255)}`,
-        prediction: t.confidence > 0.9 ? "malicious" as const : t.confidence > 0.7 ? "suspicious" as const : "benign" as const,
-      }));
-    }),
+    });
+  }),
 });

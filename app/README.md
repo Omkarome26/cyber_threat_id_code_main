@@ -1,73 +1,59 @@
-# React + TypeScript + Vite
+# Cyber Threat Intelligence — SOC Command Center
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+Full-stack Cyber Threat Intelligence (CTI) & Security Operations Center (SOC) dashboard built with **React 19, Vite, Tailwind CSS, shadcn/ui, Recharts, Hono, tRPC, and Drizzle ORM on MySQL**.
 
-Currently, two official plugins are available:
+## Features
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Babel](https://babeljs.io/) (or [oxc](https://oxc.rs) when used in [rolldown-vite](https://vite.dev/guide/rolldown)) for Fast Refresh
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
+- **Automated Log Ingestion (`POST /api/v1/ingest`)**: Authenticated via `x-api-key` (managed in **Admin Panel → API Keys**). Evaluates incoming events with the deterministic heuristic engine, records `network_logs` and `threats`, enriches `sourceIp` via OSINT, and raises broadcast alerts.
+- **Log Collector Script (`scripts/log-collector.ts`)**: Tails a log file and streams suspicious events to `/api/v1/ingest`.
+- **OSINT IP Enrichment (`ip_reputation_cache`)**: Caches country, ASN, ISP, latitude/longitude, and abuse score using free `ip-api.com` + optional `ABUSEIPDB_API_KEY`, with deterministic heuristic fallback.
+- **Real-Time SSE Alerts (`GET /api/events`)**: Hono `streamSSE` pushes critical alerts and ingested threats immediately to connected browsers (with automatic polling fallback + Pause/Resume controls).
+- **Interactive SOC Workbench**:
+  - Global `Ctrl+K` / `Cmd+K` Command Palette (`cmdk`)
+  - Interactive Recharts analytics & MITRE ATT&CK heat-grid (click to drill down into `/threats`)
+  - Resizable split-pane workbenches (`Threats` & `Alerts`)
+  - Persistent remediation playbook checkboxes (`threat_remediation_progress`), copyable firewall rules (`ufw` / `iptables` / `nft`), and immutable SOC `audit_logs`
+  - Optional Slack/Discord critical alert webhooks (`WEBHOOK_URL` or Settings UI)
 
-## React Compiler
+## Local Setup
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+### 1. Configure Environment
+Copy `.env.example` to `.env` inside `app/` and configure your MySQL database:
+```env
+DATABASE_URL=mysql://root@127.0.0.1:3306/cyber_threat_db
+APP_ID=some-app-id
+APP_SECRET=some-secret-key-12345-some-secret-key-12345
+ENABLE_DEMO_LOGIN=true
+```
+Optional variables:
+- `KIMI_AUTH_URL` / `KIMI_OPEN_URL` for Kimi OAuth
+- `ABUSEIPDB_API_KEY` for AbuseIPDB IP reputation checks
+- `WEBHOOK_URL` for Slack or Discord critical alert notifications
 
-## Expanding the ESLint configuration
-
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
-
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
-
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+### 2. Install Dependencies & Push Database Schema
+```bash
+cd app
+npm install
+npm run db:push
+npm run db:seed
 ```
 
-You can also install [eslint-plugin-react-x](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-dom) for React-specific lint rules:
+### 3. Start the Development Server
+```bash
+npm run dev
+```
+Open `http://localhost:3000/`. When `ENABLE_DEMO_LOGIN=true` (non-production only), you can sign in with **Demo Admin** (`admin` / `admin123`) or **Demo Analyst** (`analyst` / `analyst123`).
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
+### 4. Run the Log Collector (Optional)
+1. Sign in as Admin and go to **Admin Panel → API Keys** to create a collector key.
+2. Run the collector pointing at the sample log file (or your own log file via `CTI_LOG_FILE`):
+```bash
+CTI_API_KEY=cti_live_your_key_here npm run collector
+```
 
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+### 5. Verification Commands
+```bash
+npm run check   # TypeScript check (tsc -b)
+npm test        # Vitest unit tests
+npm run build   # Production Vite + Hono server bundle
 ```

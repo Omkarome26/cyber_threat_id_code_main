@@ -1,7 +1,9 @@
 import { z } from "zod";
+import { TRPCError } from "@trpc/server";
 import { createRouter, authedQuery, adminQuery } from "./middleware";
 import {
   findAllAlerts,
+  findAlertById,
   findUnreadAlerts,
   markAlertAsRead,
   markAllAlertsAsRead,
@@ -31,7 +33,23 @@ export const alertRouter = createRouter({
 
   markRead: authedQuery
     .input(z.object({ id: z.number() }))
-    .mutation(({ input }) => markAlertAsRead(input.id)),
+    .mutation(async ({ ctx, input }) => {
+      const alert = await findAlertById(input.id);
+      if (!alert) {
+        throw new TRPCError({ code: "NOT_FOUND", message: "Alert not found" });
+      }
+      if (
+        ctx.user.role !== "admin" &&
+        alert.userId !== null &&
+        alert.userId !== ctx.user.id
+      ) {
+        throw new TRPCError({
+          code: "FORBIDDEN",
+          message: "You do not have permission to modify this alert",
+        });
+      }
+      return markAlertAsRead(input.id);
+    }),
 
   markAllRead: authedQuery
     .mutation(({ ctx }) =>
@@ -55,5 +73,7 @@ export const alertRouter = createRouter({
     .input(z.object({ id: z.number() }))
     .mutation(({ input }) => deleteAlert(input.id)),
 
-  stats: authedQuery.query(() => getAlertStats()),
+  stats: authedQuery.query(({ ctx }) =>
+    getAlertStats(ctx.user.role === "user" ? ctx.user.id : undefined)
+  ),
 });

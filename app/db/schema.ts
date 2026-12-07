@@ -181,3 +181,112 @@ export const networkLogs = mysqlTable(
 
 export type NetworkLog = typeof networkLogs.$inferSelect;
 export type InsertNetworkLog = typeof networkLogs.$inferInsert;
+
+// ─── OSINT IP Reputation Cache ───
+export const ipReputationCache = mysqlTable("ip_reputation_cache", {
+  id: int("id").autoincrement().primaryKey(),
+  ip: varchar("ip", { length: 45 }).notNull().unique(),
+  country: varchar("country", { length: 100 }),
+  countryCode: varchar("countryCode", { length: 10 }),
+  asn: varchar("asn", { length: 100 }),
+  isp: varchar("isp", { length: 255 }),
+  abuseScore: int("abuseScore").default(0).notNull(),
+  latitude: float("latitude"),
+  longitude: float("longitude"),
+  source: varchar("source", { length: 50 }).default("heuristic").notNull(),
+  updatedAt: timestamp("updatedAt")
+    .defaultNow()
+    .notNull()
+    .$onUpdate(() => new Date()),
+});
+
+export type IpReputation = typeof ipReputationCache.$inferSelect;
+
+// ─── Collector API Keys ───
+export const apiKeys = mysqlTable("api_keys", {
+  id: int("id").autoincrement().primaryKey(),
+  name: varchar("name", { length: 120 }).notNull(),
+  keyHash: varchar("keyHash", { length: 128 }).notNull().unique(),
+  keyPrefix: varchar("keyPrefix", { length: 24 }).notNull(),
+  createdBy: bigint("createdBy", { mode: "number", unsigned: true }).notNull(),
+  isActive: boolean("isActive").default(true).notNull(),
+  lastUsedAt: timestamp("lastUsedAt"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+});
+
+export type ApiKey = typeof apiKeys.$inferSelect;
+
+// ─── Persistent Remediation Step Progress ───
+export const threatRemediationProgress = mysqlTable(
+  "threat_remediation_progress",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    threatId: bigint("threatId", { mode: "number", unsigned: true }).notNull(),
+    stepNumber: int("stepNumber").notNull(),
+    completed: boolean("completed").default(false).notNull(),
+    completedBy: bigint("completedBy", { mode: "number", unsigned: true }),
+    updatedAt: timestamp("updatedAt")
+      .defaultNow()
+      .notNull()
+      .$onUpdate(() => new Date()),
+  },
+  (table) => ({
+    threatIdx: index("remediation_threat_idx").on(table.threatId),
+  })
+);
+
+// ─── SOC Audit Logs ───
+export const auditLogs = mysqlTable(
+  "audit_logs",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    actorId: bigint("actorId", { mode: "number", unsigned: true }),
+    actorName: varchar("actorName", { length: 255 }),
+    action: varchar("action", { length: 100 }).notNull(),
+    targetType: varchar("targetType", { length: 50 }).notNull(),
+    targetId: varchar("targetId", { length: 64 }),
+    details: text("details"),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  (table) => ({
+    actionIdx: index("audit_action_idx").on(table.action),
+    createdAtIdx: index("audit_created_idx").on(table.createdAt),
+  })
+);
+
+// ─── SOC Settings (Webhooks, etc.) ───
+export const socSettings = mysqlTable("soc_settings", {
+  settingKey: varchar("settingKey", { length: 100 }).primaryKey(),
+  settingValue: text("settingValue"),
+  updatedAt: timestamp("updatedAt")
+    .defaultNow()
+    .notNull()
+    .$onUpdate(() => new Date()),
+});
+
+// ─── URL / Website Threat Scans ───
+export const urlScans = mysqlTable(
+  "url_scans",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    url: text("url").notNull(),
+    normalizedUrl: varchar("normalizedUrl", { length: 768 }).notNull(),
+    domain: varchar("domain", { length: 255 }).notNull(),
+    verdict: mysqlEnum("verdict", ["safe", "suspicious", "malicious"]).notNull(),
+    riskScore: int("riskScore").notNull(),
+    headersGrade: varchar("headersGrade", { length: 2 }).notNull(),
+    sslValid: boolean("sslValid").default(false).notNull(),
+    mitreTactic: varchar("mitreTactic", { length: 100 }),
+    mitreTechnique: varchar("mitreTechnique", { length: 100 }),
+    reportJson: text("reportJson").notNull(),
+    scannedBy: bigint("scannedBy", { mode: "number", unsigned: true }).notNull(),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  (table) => ({
+    domainIdx: index("url_scan_domain_idx").on(table.domain),
+    verdictIdx: index("url_scan_verdict_idx").on(table.verdict),
+    createdAtIdx: index("url_scan_created_idx").on(table.createdAt),
+  })
+);
+
+export type UrlScan = typeof urlScans.$inferSelect;

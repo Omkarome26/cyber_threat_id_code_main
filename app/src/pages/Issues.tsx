@@ -17,7 +17,10 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Bug, Filter, MessageSquare } from "lucide-react";
+import { Bug, Filter, MessageSquare, Trash2 } from "lucide-react";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { QueryError } from "@/components/QueryError";
+import { toast } from "sonner";
 
 const statusColors: Record<string, string> = {
   open: "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/20",
@@ -38,10 +41,18 @@ export default function Issues() {
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [selectedIssue, setSelectedIssue] = useState<any>(null);
   const [detailOpen, setDetailOpen] = useState(false);
+  const [deleteTargetId, setDeleteTargetId] = useState<number | null>(null);
 
   const utils = trpc.useUtils();
-  const { data: issues, isLoading } = trpc.issue.list.useQuery(
-    statusFilter !== "all" ? { status: statusFilter } : {}
+  const {
+    data: issues,
+    isLoading,
+    isError,
+    error,
+    refetch,
+  } = trpc.issue.list.useQuery(
+    statusFilter !== "all" ? { status: statusFilter } : {},
+    { refetchInterval: 15000 }
   );
 
   const updateIssue = trpc.issue.update.useMutation({
@@ -49,7 +60,20 @@ export default function Issues() {
       utils.issue.list.invalidate();
       utils.issue.stats.invalidate();
       setDetailOpen(false);
+      toast.success("Issue updated");
     },
+    onError: (err) => toast.error(err.message),
+  });
+
+  const deleteIssue = trpc.issue.delete.useMutation({
+    onSuccess: () => {
+      utils.issue.list.invalidate();
+      utils.issue.stats.invalidate();
+      setDeleteTargetId(null);
+      setDetailOpen(false);
+      toast.success("Issue deleted");
+    },
+    onError: (err) => toast.error(err.message),
   });
 
   const handleViewDetail = (issue: any) => {
@@ -87,6 +111,13 @@ export default function Issues() {
         </div>
       </div>
 
+      {isError ? (
+        <QueryError
+          title="Failed to load reported issues"
+          message={error?.message}
+          onRetry={() => refetch()}
+        />
+      ) : (
       <Card>
         <CardContent className="p-0">
           <div className="overflow-x-auto">
@@ -148,19 +179,29 @@ export default function Issues() {
                       <td className="py-3 px-4 text-xs text-muted-foreground">
                         {issue.createdAt ? new Date(issue.createdAt).toLocaleDateString() : "-"}
                       </td>
-                      <td className="py-3 px-4">
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="h-8"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleViewDetail(issue);
-                          }}
-                        >
-                          <MessageSquare className="h-3.5 w-3.5 mr-1" />
-                          View
-                        </Button>
+                      <td className="py-3 px-4" onClick={(e) => e.stopPropagation()}>
+                        <div className="flex items-center gap-1">
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="h-8"
+                            onClick={() => handleViewDetail(issue)}
+                          >
+                            <MessageSquare className="h-3.5 w-3.5 mr-1" />
+                            View
+                          </Button>
+                          {isAdmin && (
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-8 w-8 text-destructive hover:text-destructive"
+                              onClick={() => setDeleteTargetId(issue.id)}
+                              aria-label="Delete issue"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </Button>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   ))
@@ -184,6 +225,7 @@ export default function Issues() {
           </div>
         </CardContent>
       </Card>
+      )}
 
       {/* Detail Dialog */}
       <Dialog open={detailOpen} onOpenChange={setDetailOpen}>
@@ -248,6 +290,20 @@ export default function Issues() {
           )}
         </DialogContent>
       </Dialog>
+
+      <ConfirmDialog
+        open={deleteTargetId !== null}
+        onOpenChange={(open) => !open && setDeleteTargetId(null)}
+        title="Delete Issue?"
+        description={`Are you sure you want to delete Issue #${deleteTargetId}? This action cannot be undone.`}
+        confirmLabel="Delete Issue"
+        isPending={deleteIssue.isPending}
+        onConfirm={() => {
+          if (deleteTargetId !== null) {
+            deleteIssue.mutate({ id: deleteTargetId });
+          }
+        }}
+      />
     </div>
   );
 }

@@ -14,7 +14,9 @@
     "test": "vitest run",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
-    "db:push": "drizzle-kit push"
+    "db:push": "drizzle-kit push",
+    "db:seed": "esbuild db/seed.ts --platform=node --bundle --format=esm --packages=external --outfile=dist/seed.mjs && node dist/seed.mjs",
+    "collector": "esbuild scripts/log-collector.ts --platform=node --bundle --format=esm --packages=external --outfile=dist/collector.mjs && node dist/collector.mjs"
   },
   "dependencies": {
     "@hookform/resolvers": "^5.2.2",

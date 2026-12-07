@@ -1,6 +1,6 @@
 import { getDb } from "./connection";
 import { users } from "@db/schema";
-import { eq, desc } from "drizzle-orm";
+import { eq, desc, sql } from "drizzle-orm";
 
 export async function findAllUsers() {
   const db = getDb();
@@ -58,13 +58,28 @@ export async function updateUserRole(id: number, role: "user" | "admin") {
   return findUserById(id);
 }
 
+export async function countAdmins(): Promise<number> {
+  const db = getDb();
+  const [row] = await db
+    .select({ count: sql<number>`COUNT(*)` })
+    .from(users)
+    .where(eq(users.role, "admin"));
+  return Number(row?.count ?? 0);
+}
+
 export async function getUserStats() {
   const db = getDb();
-  const allUsers = await db.select().from(users);
+  const [agg] = await db
+    .select({
+      total: sql<number>`COUNT(*)`,
+      admins: sql<number>`COALESCE(SUM(CASE WHEN ${users.role} = 'admin' THEN 1 ELSE 0 END), 0)`,
+      regularUsers: sql<number>`COALESCE(SUM(CASE WHEN ${users.role} = 'user' THEN 1 ELSE 0 END), 0)`,
+    })
+    .from(users);
 
-  const total = allUsers.length;
-  const admins = allUsers.filter(u => u.role === "admin").length;
-  const regularUsers = allUsers.filter(u => u.role === "user").length;
-
-  return { total, admins, regularUsers };
+  return {
+    total: Number(agg?.total ?? 0),
+    admins: Number(agg?.admins ?? 0),
+    regularUsers: Number(agg?.regularUsers ?? 0),
+  };
 }

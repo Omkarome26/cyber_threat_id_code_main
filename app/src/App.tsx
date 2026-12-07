@@ -2,6 +2,8 @@ import { Routes, Route } from "react-router";
 import AuthLayout from "./components/AuthLayout";
 import Dashboard from "./pages/Dashboard";
 import Threats from "./pages/Threats";
+import Resolutions from "./pages/Resolutions";
+import UrlScanner from "./pages/UrlScanner";
 import Alerts from "./pages/Alerts";
 import Analytics from "./pages/Analytics";
 import ReportIssue from "./pages/ReportIssue";
@@ -22,6 +24,8 @@ export default function App() {
             <Routes>
               <Route path="/" element={<Dashboard />} />
               <Route path="/threats" element={<Threats />} />
+              <Route path="/resolutions" element={<Resolutions />} />
+              <Route path="/url-scanner" element={<UrlScanner />} />
               <Route path="/alerts" element={<Alerts />} />
               <Route path="/analytics" element={<Analytics />} />
               <Route path="/report-issue" element={<ReportIssue />} />

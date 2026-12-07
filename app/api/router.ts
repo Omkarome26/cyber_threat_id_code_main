@@ -4,6 +4,7 @@ import { alertRouter } from "./alert-router";
 import { issueRouter } from "./issue-router";
 import { analyticsRouter } from "./analytics-router";
 import { adminRouter } from "./admin-router";
+import { urlScannerRouter } from "./url-scanner-router";
 import { createRouter, publicQuery } from "./middleware";
 
 export const appRouter = createRouter({
@@ -14,6 +15,7 @@ export const appRouter = createRouter({
   issue: issueRouter,
   analytics: analyticsRouter,
   admin: adminRouter,
+  urlScanner: urlScannerRouter,
 });
 
 export type AppRouter = typeof appRouter;

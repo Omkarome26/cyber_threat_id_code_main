@@ -1,10 +1,17 @@
+import { useState } from "react";
 import { trpc } from "@/providers/trpc";
 import { useAuth } from "@/hooks/useAuth";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Skeleton } from "@/components/ui/skeleton";
+import { AnimatedNumber } from "@/components/AnimatedNumber";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { QueryError } from "@/components/QueryError";
+import { CopyButton } from "@/components/CopyButton";
+import { toast } from "sonner";
 import {
   Users,
   Shield,
@@ -13,6 +20,11 @@ import {
   UserCheck,
   UserX,
   Crown,
+  Flame,
+  KeyRound,
+  History,
+  Plus,
+  Ban,
 } from "lucide-react";
 
 function StatCard({
@@ -20,20 +32,24 @@ function StatCard({
   value,
   icon: Icon,
   description,
+  staggerClass = "",
 }: {
   title: string;
-  value: string | number;
+  value: number;
   icon: React.ElementType;
   description: string;
+  staggerClass?: string;
 }) {
   return (
-    <Card>
+    <Card className={`hover-lift animate-card-reveal ${staggerClass}`}>
       <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
         <CardTitle className="text-sm font-medium">{title}</CardTitle>
         <Icon className="h-4 w-4 text-muted-foreground" />
       </CardHeader>
       <CardContent>
-        <div className="text-2xl font-bold">{value}</div>
+        <div className="text-2xl font-bold">
+          <AnimatedNumber value={value} />
+        </div>
         <p className="text-xs text-muted-foreground mt-1">{description}</p>
       </CardContent>
     </Card>
@@ -41,22 +57,82 @@ function StatCard({
 }
 
 export default function AdminPanel() {
-  const { isAdmin } = useAuth();
+  const { isAdmin, user: currentUser } = useAuth();
   const utils = trpc.useUtils();
+  const [roleConfirm, setRoleConfirm] = useState<{
+    id: number;
+    name: string;
+    nextRole: "admin" | "user";
+  } | null>(null);
+  const [newKeyName, setNewKeyName] = useState("");
+  const [createdRawKey, setCreatedRawKey] = useState<string | null>(null);
+  const [revokeKeyId, setRevokeKeyId] = useState<number | null>(null);
 
-  const { data: stats, isLoading: statsLoading } = trpc.admin.dashboardStats.useQuery(undefined, {
+  const {
+    data: stats,
+    isLoading: statsLoading,
+    isError: statsError,
+    error: statsErrObj,
+    refetch: refetchStats,
+  } = trpc.admin.dashboardStats.useQuery(undefined, {
     enabled: isAdmin,
+    refetchInterval: 15000,
   });
+
   const { data: users, isLoading: usersLoading } = trpc.admin.users.useQuery(undefined, {
     enabled: isAdmin,
   });
   const { data: allIssues } = trpc.issue.list.useQuery({}, { enabled: isAdmin });
   const { data: allThreats } = trpc.threat.list.useQuery({}, { enabled: isAdmin });
+  const { data: apiKeys } = trpc.admin.apiKeys.useQuery(undefined, { enabled: isAdmin });
+  const { data: auditLogs } = trpc.admin.auditLogs.useQuery(undefined, { enabled: isAdmin });
+
+  const createApiKey = trpc.admin.createApiKey.useMutation({
+    onSuccess: (res) => {
+      utils.admin.apiKeys.invalidate();
+      utils.admin.auditLogs.invalidate();
+      setNewKeyName("");
+      setCreatedRawKey(res.rawKey);
+      toast.success(`Collector API key "${res.name}" created`);
+    },
+    onError: (err) => toast.error(err.message),
+  });
+
+  const revokeApiKey = trpc.admin.revokeApiKey.useMutation({
+    onSuccess: () => {
+      utils.admin.apiKeys.invalidate();
+      utils.admin.auditLogs.invalidate();
+      setRevokeKeyId(null);
+      toast.success("API key revoked");
+    },
+    onError: (err) => toast.error(err.message),
+  });
 
   const updateRole = trpc.admin.updateUserRole.useMutation({
     onSuccess: () => {
       utils.admin.users.invalidate();
       utils.admin.dashboardStats.invalidate();
+      setRoleConfirm(null);
+      toast.success("User role updated");
+    },
+    onError: (err) => {
+      setRoleConfirm(null);
+      toast.error(err.message);
+    },
+  });
+
+  const simulateIncident = trpc.admin.simulateIncident.useMutation({
+    onSuccess: ({ threat }) => {
+      utils.threat.list.invalidate();
+      utils.threat.stats.invalidate();
+      utils.alert.list.invalidate();
+      utils.alert.unread.invalidate();
+      utils.alert.stats.invalidate();
+      utils.admin.dashboardStats.invalidate();
+      toast.warning(`Simulated incident created: ${threat.title}`);
+    },
+    onError: (err) => {
+      toast.error(err.message || "Failed to simulate incident");
     },
   });
 
@@ -76,13 +152,36 @@ export default function AdminPanel() {
     );
   }
 
+  if (statsError) {
+    return (
+      <QueryError
+        title="Failed to load admin console"
+        message={statsErrObj?.message}
+        onRetry={() => refetchStats()}
+      />
+    );
+  }
+
+  const adminCount = users?.filter((u) => u.role === "admin").length ?? 0;
+
   return (
     <div className="space-y-6">
-      <div>
-        <h2 className="text-2xl font-bold tracking-tight">Admin Panel</h2>
-        <p className="text-muted-foreground text-sm mt-1">
-          Manage users, monitor system health, and oversee all reported issues.
-        </p>
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+          <h2 className="text-2xl font-bold tracking-tight">Admin Panel</h2>
+          <p className="text-muted-foreground text-sm mt-1">
+            Manage roles, run incident simulations, and oversee system telemetry
+          </p>
+        </div>
+        <Button
+          variant="destructive"
+          size="sm"
+          disabled={simulateIncident.isPending}
+          onClick={() => simulateIncident.mutate()}
+        >
+          <Flame className="h-4 w-4 mr-2" />
+          {simulateIncident.isPending ? "Simulating..." : "Simulate Incident"}
+        </Button>
       </div>
 
       {/* Stats Overview */}
@@ -98,33 +197,39 @@ export default function AdminPanel() {
             title="Total Users"
             value={stats?.users.total ?? 0}
             icon={Users}
-            description={`${stats?.users.admins ?? 0} admins, ${stats?.users.regularUsers ?? 0} users`}
+            description={`${stats?.users.admins ?? 0} admins, ${stats?.users.regularUsers ?? 0} analysts`}
+            staggerClass="stagger-1"
           />
           <StatCard
             title="Total Threats"
             value={stats?.threats.total ?? 0}
             icon={Shield}
             description={`${stats?.threats.active ?? 0} active, ${stats?.threats.critical ?? 0} critical`}
+            staggerClass="stagger-2"
           />
           <StatCard
             title="Open Issues"
             value={stats?.issues.open ?? 0}
             icon={Bug}
             description={`${stats?.issues.inProgress ?? 0} in progress`}
+            staggerClass="stagger-3"
           />
           <StatCard
             title="Unread Alerts"
             value={stats?.alerts.unread ?? 0}
             icon={AlertTriangle}
             description={`${stats?.alerts.critical ?? 0} critical alerts`}
+            staggerClass="stagger-4"
           />
         </div>
       )}
 
       {/* Tabs */}
       <Tabs defaultValue="users">
-        <TabsList>
+        <TabsList className="flex-wrap">
           <TabsTrigger value="users">Users</TabsTrigger>
+          <TabsTrigger value="api_keys">API Keys</TabsTrigger>
+          <TabsTrigger value="audit">Audit Logs</TabsTrigger>
           <TabsTrigger value="issues">All Issues</TabsTrigger>
           <TabsTrigger value="threats">All Threats</TabsTrigger>
         </TabsList>
@@ -134,7 +239,9 @@ export default function AdminPanel() {
           <Card>
             <CardHeader>
               <CardTitle>User Management</CardTitle>
-              <CardDescription>Manage user roles and permissions</CardDescription>
+              <CardDescription>
+                Self-demotion and demoting the last remaining administrator are blocked
+              </CardDescription>
             </CardHeader>
             <CardContent>
               <div className="overflow-x-auto">
@@ -159,60 +266,243 @@ export default function AdminPanel() {
                         </tr>
                       ))
                     ) : users && users.length > 0 ? (
-                      users.map((user) => (
-                        <tr key={user.id} className="border-b last:border-0 hover:bg-muted/30">
-                          <td className="py-3 px-4 font-mono text-xs text-muted-foreground">
-                            #{user.id}
-                          </td>
-                          <td className="py-3 px-4 font-medium">{user.name || "-"}</td>
-                          <td className="py-3 px-4 text-muted-foreground">{user.email || "-"}</td>
-                          <td className="py-3 px-4">
-                            {user.role === "admin" ? (
-                              <Badge className="bg-primary/10 text-primary border-primary/20">
-                                <Crown className="h-3 w-3 mr-1" />
-                                Admin
-                              </Badge>
-                            ) : (
-                              <Badge variant="outline">User</Badge>
-                            )}
-                          </td>
-                          <td className="py-3 px-4 text-xs text-muted-foreground">
-                            {user.lastSignInAt
-                              ? new Date(user.lastSignInAt).toLocaleString()
-                              : "Never"}
-                          </td>
-                          <td className="py-3 px-4">
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              className="h-8"
-                              onClick={() =>
-                                updateRole.mutate({
-                                  id: user.id,
-                                  role: user.role === "admin" ? "user" : "admin",
-                                })
-                              }
-                              disabled={updateRole.isPending}
-                            >
-                              {user.role === "admin" ? (
-                                <>
-                                  <UserX className="h-3.5 w-3.5 mr-1" />
-                                  Demote
-                                </>
-                              ) : (
-                                <>
-                                  <UserCheck className="h-3.5 w-3.5 mr-1" />
-                                  Promote
-                                </>
+                      users.map((user) => {
+                        const isSelf = user.id === currentUser?.id;
+                        const isLastAdmin = user.role === "admin" && adminCount <= 1;
+                        const demoteBlocked = user.role === "admin" && (isSelf || isLastAdmin);
+
+                        return (
+                          <tr key={user.id} className="border-b last:border-0 hover:bg-muted/30">
+                            <td className="py-3 px-4 font-mono text-xs text-muted-foreground">
+                              #{user.id}
+                            </td>
+                            <td className="py-3 px-4 font-medium">
+                              {user.name || "-"}
+                              {isSelf && (
+                                <Badge variant="outline" className="ml-2 text-[10px]">
+                                  You
+                                </Badge>
                               )}
-                            </Button>
+                            </td>
+                            <td className="py-3 px-4 text-muted-foreground">{user.email || "-"}</td>
+                            <td className="py-3 px-4">
+                              {user.role === "admin" ? (
+                                <Badge className="bg-primary/15 text-primary border-primary/30">
+                                  <Crown className="h-3 w-3 mr-1" />
+                                  Admin
+                                </Badge>
+                              ) : (
+                                <Badge variant="outline">User</Badge>
+                              )}
+                            </td>
+                            <td className="py-3 px-4 text-xs text-muted-foreground">
+                              {user.lastSignInAt
+                                ? new Date(user.lastSignInAt).toLocaleString()
+                                : "Never"}
+                            </td>
+                            <td className="py-3 px-4">
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                className="h-8"
+                                title={
+                                  isSelf
+                                    ? "You cannot demote yourself"
+                                    : isLastAdmin
+                                    ? "Cannot demote the last remaining administrator"
+                                    : undefined
+                                }
+                                onClick={() =>
+                                  setRoleConfirm({
+                                    id: user.id,
+                                    name: user.name || `User #${user.id}`,
+                                    nextRole: user.role === "admin" ? "user" : "admin",
+                                  })
+                                }
+                                disabled={updateRole.isPending || demoteBlocked}
+                              >
+                                {user.role === "admin" ? (
+                                  <>
+                                    <UserX className="h-3.5 w-3.5 mr-1" />
+                                    Demote
+                                  </>
+                                ) : (
+                                  <>
+                                    <UserCheck className="h-3.5 w-3.5 mr-1" />
+                                    Promote
+                                  </>
+                                )}
+                              </Button>
+                            </td>
+                          </tr>
+                        );
+                      })
+                    ) : (
+                      <tr>
+                        <td colSpan={6} className="py-8 text-center text-muted-foreground">
+                          No users found.
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        {/* API Keys Tab */}
+        <TabsContent value="api_keys" className="mt-4 space-y-4">
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <KeyRound className="h-4 w-4 text-primary" />
+                Log Collector API Keys
+              </CardTitle>
+              <CardDescription>
+                Generate <code className="font-mono">x-api-key</code> tokens for <code className="font-mono">POST /api/v1/ingest</code> and <code className="font-mono">npm run collector</code>
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <form
+                className="flex gap-2"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (newKeyName.trim().length < 2) return;
+                  createApiKey.mutate({ name: newKeyName.trim() });
+                }}
+              >
+                <Input
+                  placeholder="Collector name (e.g. prod-ssh-sensor-01)"
+                  value={newKeyName}
+                  onChange={(e) => setNewKeyName(e.target.value)}
+                  className="max-w-sm"
+                />
+                <Button type="submit" size="sm" disabled={createApiKey.isPending || newKeyName.trim().length < 2}>
+                  <Plus className="h-4 w-4 mr-1.5" />
+                  Create Key
+                </Button>
+              </form>
+
+              {createdRawKey && (
+                <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3 space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold text-emerald-400">
+                      Copy your new API key now — it will not be shown again:
+                    </span>
+                    <CopyButton value={createdRawKey} label="API key" />
+                  </div>
+                  <code className="block font-mono text-xs break-all text-foreground">
+                    {createdRawKey}
+                  </code>
+                </div>
+              )}
+
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="border-b">
+                      <th className="text-left py-2.5 px-3 font-medium">Name</th>
+                      <th className="text-left py-2.5 px-3 font-medium">Prefix</th>
+                      <th className="text-left py-2.5 px-3 font-medium">Status</th>
+                      <th className="text-left py-2.5 px-3 font-medium">Last Used</th>
+                      <th className="text-left py-2.5 px-3 font-medium">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {apiKeys && apiKeys.length > 0 ? (
+                      apiKeys.map((k) => (
+                        <tr key={k.id} className="border-b last:border-0">
+                          <td className="py-2.5 px-3 font-medium">{k.name}</td>
+                          <td className="py-2.5 px-3 font-mono text-xs text-muted-foreground">
+                            {k.keyPrefix}
+                          </td>
+                          <td className="py-2.5 px-3">
+                            <Badge variant={k.isActive ? "default" : "secondary"} className="text-[10px]">
+                              {k.isActive ? "Active" : "Revoked"}
+                            </Badge>
+                          </td>
+                          <td className="py-2.5 px-3 text-xs text-muted-foreground">
+                            {k.lastUsedAt ? new Date(k.lastUsedAt).toLocaleString() : "Never"}
+                          </td>
+                          <td className="py-2.5 px-3">
+                            {k.isActive && (
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                className="h-7 text-xs text-destructive hover:text-destructive"
+                                onClick={() => setRevokeKeyId(k.id)}
+                              >
+                                <Ban className="h-3.5 w-3.5 mr-1" />
+                                Revoke
+                              </Button>
+                            )}
                           </td>
                         </tr>
                       ))
                     ) : (
                       <tr>
-                        <td colSpan={6} className="py-8 text-center text-muted-foreground">
-                          No users found.
+                        <td colSpan={5} className="py-8 text-center text-xs text-muted-foreground">
+                          No collector API keys created yet.
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        {/* Audit Logs Tab */}
+        <TabsContent value="audit" className="mt-4">
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <History className="h-4 w-4 text-primary" />
+                SOC Audit Trail
+              </CardTitle>
+              <CardDescription>
+                Immutable log of role changes, threat status updates, deletions, and collector ingestions
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="border-b">
+                      <th className="text-left py-2.5 px-3 font-medium">Time</th>
+                      <th className="text-left py-2.5 px-3 font-medium">Actor</th>
+                      <th className="text-left py-2.5 px-3 font-medium">Action</th>
+                      <th className="text-left py-2.5 px-3 font-medium">Target</th>
+                      <th className="text-left py-2.5 px-3 font-medium">Details</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {auditLogs && auditLogs.length > 0 ? (
+                      auditLogs.map((log) => (
+                        <tr key={log.id} className="border-b last:border-0 text-xs">
+                          <td className="py-2.5 px-3 text-muted-foreground whitespace-nowrap">
+                            {new Date(log.createdAt).toLocaleString()}
+                          </td>
+                          <td className="py-2.5 px-3 font-medium">{log.actorName || "System"}</td>
+                          <td className="py-2.5 px-3">
+                            <Badge variant="outline" className="font-mono text-[10px]">
+                              {log.action}
+                            </Badge>
+                          </td>
+                          <td className="py-2.5 px-3 font-mono text-muted-foreground">
+                            {log.targetType}#{log.targetId ?? "-"}
+                          </td>
+                          <td className="py-2.5 px-3 text-muted-foreground max-w-[280px] truncate">
+                            {log.details || "-"}
+                          </td>
+                        </tr>
+                      ))
+                    ) : (
+                      <tr>
+                        <td colSpan={5} className="py-8 text-center text-xs text-muted-foreground">
+                          No audit log events recorded yet.
                         </td>
                       </tr>
                     )}
@@ -265,18 +555,18 @@ export default function AdminPanel() {
                               variant="outline"
                               className={`text-[10px] capitalize ${
                                 issue.status === "open"
-                                  ? "bg-amber-50 text-amber-700 border-amber-200"
+                                  ? "bg-amber-500/10 text-amber-500 border-amber-500/30"
                                   : issue.status === "resolved"
-                                  ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                  ? "bg-emerald-500/10 text-emerald-500 border-emerald-500/30"
                                   : issue.status === "in_progress"
-                                  ? "bg-blue-50 text-blue-700 border-blue-200"
+                                  ? "bg-sky-500/10 text-sky-500 border-sky-500/30"
                                   : ""
                               }`}
                             >
                               {issue.status.replace(/_/g, " ")}
                             </Badge>
                           </td>
-                          <td className="py-3 px-4 text-xs text-muted-foreground">#{issue.reportedBy}</td>
+                          <td className="py-3 px-4 font-mono text-xs text-muted-foreground">#{issue.reportedBy}</td>
                           <td className="py-3 px-4 text-xs text-muted-foreground">
                             {issue.createdAt ? new Date(issue.createdAt).toLocaleDateString() : "-"}
                           </td>
@@ -313,7 +603,7 @@ export default function AdminPanel() {
                       <th className="text-left py-3 px-4 font-medium">Type</th>
                       <th className="text-left py-3 px-4 font-medium">Severity</th>
                       <th className="text-left py-3 px-4 font-medium">Status</th>
-                      <th className="text-left py-3 px-4 font-medium">ML</th>
+                      <th className="text-left py-3 px-4 font-medium">Heuristic</th>
                       <th className="text-left py-3 px-4 font-medium">Confidence</th>
                     </tr>
                   </thead>
@@ -338,11 +628,17 @@ export default function AdminPanel() {
                           </td>
                           <td className="py-3 px-4">
                             <span className="flex items-center gap-1.5 text-xs capitalize">
-                              <span className={`h-2 w-2 rounded-full ${
-                                threat.status === "active" ? "bg-red-500" :
-                                threat.status === "mitigated" ? "bg-emerald-500" :
-                                threat.status === "investigating" ? "bg-amber-500" : "bg-blue-500"
-                              }`} />
+                              <span
+                                className={`h-2 w-2 rounded-full ${
+                                  threat.status === "active"
+                                    ? "bg-rose-500"
+                                    : threat.status === "mitigated"
+                                    ? "bg-emerald-500"
+                                    : threat.status === "investigating"
+                                    ? "bg-amber-500"
+                                    : "bg-sky-500"
+                                }`}
+                              />
                               {threat.status}
                             </span>
                           </td>
@@ -356,13 +652,16 @@ export default function AdminPanel() {
                               <div className="h-1.5 w-16 bg-muted rounded-full overflow-hidden">
                                 <div
                                   className={`h-full rounded-full ${
-                                    (threat.confidence || 0) > 0.9 ? "bg-red-500" :
-                                    (threat.confidence || 0) > 0.7 ? "bg-amber-500" : "bg-emerald-500"
+                                    (threat.confidence || 0) > 0.7
+                                      ? "bg-rose-500"
+                                      : (threat.confidence || 0) > 0.4
+                                      ? "bg-amber-500"
+                                      : "bg-emerald-500"
                                   }`}
                                   style={{ width: `${(threat.confidence || 0) * 100}%` }}
                                 />
                               </div>
-                              <span className="text-xs text-muted-foreground">
+                              <span className="text-xs font-mono text-muted-foreground tabular-nums">
                                 {Math.round((threat.confidence || 0) * 100)}%
                               </span>
                             </div>
@@ -383,6 +682,42 @@ export default function AdminPanel() {
           </Card>
         </TabsContent>
       </Tabs>
+
+      <ConfirmDialog
+        open={roleConfirm !== null}
+        onOpenChange={(open) => !open && setRoleConfirm(null)}
+        title={
+          roleConfirm?.nextRole === "admin"
+            ? `Promote ${roleConfirm?.name} to Admin?`
+            : `Demote ${roleConfirm?.name} to Standard User?`
+        }
+        description={
+          roleConfirm?.nextRole === "admin"
+            ? "This user will gain full administrative privileges including user management and threat deletion."
+            : "This user will lose administrative access."
+        }
+        confirmLabel={roleConfirm?.nextRole === "admin" ? "Promote" : "Demote"}
+        destructive={roleConfirm?.nextRole === "user"}
+        isPending={updateRole.isPending}
+        onConfirm={() => {
+          if (roleConfirm) {
+            updateRole.mutate({ id: roleConfirm.id, role: roleConfirm.nextRole });
+          }
+        }}
+      />
+      <ConfirmDialog
+        open={revokeKeyId !== null}
+        onOpenChange={(open) => !open && setRevokeKeyId(null)}
+        title="Revoke Collector API Key?"
+        description="Any log collector using this key will immediately receive 403 Forbidden from /api/v1/ingest."
+        confirmLabel="Revoke Key"
+        isPending={revokeApiKey.isPending}
+        onConfirm={() => {
+          if (revokeKeyId !== null) {
+            revokeApiKey.mutate({ id: revokeKeyId });
+          }
+        }}
+      />
     </div>
   );
 }

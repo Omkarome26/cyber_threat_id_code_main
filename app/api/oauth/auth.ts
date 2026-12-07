@@ -15,6 +15,10 @@ async function exchangeAuthCode(
   code: string,
   redirectUri: string,
 ): Promise<TokenResponse> {
+  if (!env.authUrl) {
+    throw new Error("KIMI_AUTH_URL / AUTH_URL is not configured");
+  }
+
   const body = new URLSearchParams({
     grant_type: "authorization_code",
     code,
@@ -37,14 +41,25 @@ async function exchangeAuthCode(
   return resp.json() as Promise<TokenResponse>;
 }
 
-const jwks = jose.createRemoteJWKSet(
-  new URL(`${env.authUrl}/api/.well-known/jwks.json`),
-);
+let cachedJwks: ReturnType<typeof jose.createRemoteJWKSet> | null = null;
+let cachedJwksUrl = "";
+
+function getJwks() {
+  if (!env.authUrl) {
+    throw new Error("KIMI_AUTH_URL / AUTH_URL is not configured");
+  }
+  const url = `${env.authUrl}/api/.well-known/jwks.json`;
+  if (!cachedJwks || cachedJwksUrl !== url) {
+    cachedJwks = jose.createRemoteJWKSet(new URL(url));
+    cachedJwksUrl = url;
+  }
+  return cachedJwks;
+}
 
 async function verifyAccessToken(
   accessToken: string,
 ): Promise<{ userId: string; clientId: string }> {
-  const { payload } = await jose.jwtVerify(accessToken, jwks);
+  const { payload } = await jose.jwtVerify(accessToken, getJwks());
   const userId = payload.user_id as string;
   const clientId = payload.client_id as string;
   if (!userId) {
@@ -93,6 +108,9 @@ export function createOAuthCallbackHandler() {
     }
 
     if (code === "mock-code") {
+      if (!env.enableDemoLogin) {
+        return c.json({ error: "Demo login is disabled" }, 403);
+      }
       try {
         const userId = "mock-admin-id";
         const userName = "Developer Admin";

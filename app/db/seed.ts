@@ -1,9 +1,108 @@
 import { getDb } from "../api/queries/connection";
-import { threats, alerts, reportedIssues, networkLogs } from "./schema";
+import {
+  users,
+  threats,
+  alerts,
+  reportedIssues,
+  networkLogs,
+  ipReputationCache,
+  auditLogs,
+} from "./schema";
+import { sql } from "drizzle-orm";
 
 async function seed() {
   const db = getDb();
+  const force = process.argv.includes("--force");
   console.log("Seeding database...");
+
+  // Ensure demo users exist for foreign-key / reporter references
+  const existingUsers = await db.select({ count: sql<number>`COUNT(*)` }).from(users);
+  if (Number(existingUsers[0]?.count ?? 0) === 0) {
+    await db.insert(users).values([
+      {
+        unionId: "mock-admin-id",
+        name: "SOC Administrator",
+        email: "admin@soc.local",
+        role: "admin",
+      },
+      {
+        unionId: "mock-analyst-id",
+        name: "SOC Analyst",
+        email: "analyst@soc.local",
+        role: "user",
+      },
+    ]);
+    console.log("Inserted default demo admin & analyst users");
+  }
+
+  const existingIpCache = await db.select({ count: sql<number>`COUNT(*)` }).from(ipReputationCache);
+  if (Number(existingIpCache[0]?.count ?? 0) === 0) {
+    await db.insert(ipReputationCache).values([
+      {
+        ip: "185.220.101.42",
+        country: "Germany",
+        countryCode: "DE",
+        asn: "AS205100",
+        isp: "F3 Netze e.V. (Tor Exit Node)",
+        abuseScore: 94,
+        latitude: 50.1109,
+        longitude: 8.6821,
+        source: "heuristic",
+      },
+      {
+        ip: "91.203.164.18",
+        country: "Netherlands",
+        countryCode: "NL",
+        asn: "AS49981",
+        isp: "WorldStream B.V.",
+        abuseScore: 86,
+        latitude: 52.3676,
+        longitude: 4.9041,
+        source: "heuristic",
+      },
+      {
+        ip: "198.51.100.27",
+        country: "Reserved TEST-NET-2",
+        countryCode: "XX",
+        asn: "RFC5737",
+        isp: "Documentation Test Block",
+        abuseScore: 72,
+        latitude: null,
+        longitude: null,
+        source: "heuristic",
+      },
+      {
+        ip: "10.0.5.67",
+        country: "Private Network",
+        countryCode: "LAN",
+        asn: "RFC1918",
+        isp: "Internal Corporate / Local Subnet",
+        abuseScore: 0,
+        latitude: null,
+        longitude: null,
+        source: "heuristic",
+      },
+    ]);
+    console.log("Inserted initial OSINT IP reputation cache entries");
+  }
+
+  const existingAudits = await db.select({ count: sql<number>`COUNT(*)` }).from(auditLogs);
+  if (Number(existingAudits[0]?.count ?? 0) === 0) {
+    await db.insert(auditLogs).values({
+      actorId: 1,
+      actorName: "SOC Administrator",
+      action: "system.seeded",
+      targetType: "database",
+      targetId: "init",
+      details: "Initialized SOC threat database, OSINT cache, and sample telemetry",
+    });
+  }
+
+  const existingThreats = await db.select({ count: sql<number>`COUNT(*)` }).from(threats);
+  if (!force && Number(existingThreats[0]?.count ?? 0) > 0) {
+    console.log("Database already seeded (use --force to insert additional sample records).");
+    process.exit(0);
+  }
 
   // Seed threats
   const threatData = [
@@ -270,6 +369,10 @@ async function seed() {
   console.log(`Inserted ${logData.length} network logs`);
 
   console.log("Seed completed successfully!");
+  process.exit(0);
 }
 
-seed().catch(console.error);
+seed().catch((err) => {
+  console.error("Seed failed:", err);
+  process.exit(1);
+});

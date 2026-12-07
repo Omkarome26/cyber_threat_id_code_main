@@ -1,6 +1,6 @@
 import { getDb } from "./connection";
 import { reportedIssues, type InsertReportedIssue } from "@db/schema";
-import { eq, desc, and } from "drizzle-orm";
+import { eq, desc, and, sql } from "drizzle-orm";
 
 export async function findAllIssues(filters?: {
   status?: string;
@@ -66,12 +66,19 @@ export async function deleteIssue(id: number) {
 
 export async function getIssueStats() {
   const db = getDb();
-  const allIssues = await db.select().from(reportedIssues);
+  const [agg] = await db
+    .select({
+      total: sql<number>`COUNT(*)`,
+      open: sql<number>`COALESCE(SUM(CASE WHEN ${reportedIssues.status} = 'open' THEN 1 ELSE 0 END), 0)`,
+      inProgress: sql<number>`COALESCE(SUM(CASE WHEN ${reportedIssues.status} = 'in_progress' THEN 1 ELSE 0 END), 0)`,
+      resolved: sql<number>`COALESCE(SUM(CASE WHEN ${reportedIssues.status} = 'resolved' THEN 1 ELSE 0 END), 0)`,
+    })
+    .from(reportedIssues);
 
-  const total = allIssues.length;
-  const open = allIssues.filter(i => i.status === "open").length;
-  const inProgress = allIssues.filter(i => i.status === "in_progress").length;
-  const resolved = allIssues.filter(i => i.status === "resolved").length;
-
-  return { total, open, inProgress, resolved };
+  return {
+    total: Number(agg?.total ?? 0),
+    open: Number(agg?.open ?? 0),
+    inProgress: Number(agg?.inProgress ?? 0),
+    resolved: Number(agg?.resolved ?? 0),
+  };
 }

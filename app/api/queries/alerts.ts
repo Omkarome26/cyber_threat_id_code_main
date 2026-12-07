@@ -1,6 +1,10 @@
 import { getDb } from "./connection";
 import { alerts, type InsertAlert } from "@db/schema";
-import { eq, desc, and } from "drizzle-orm";
+import { eq, desc, and, or, isNull, sql } from "drizzle-orm";
+
+function userAlertScope(userId: number) {
+  return or(isNull(alerts.userId), eq(alerts.userId, userId));
+}
 
 export async function findAllAlerts(filters?: {
   severity?: string;
@@ -16,8 +20,8 @@ export async function findAllAlerts(filters?: {
   if (filters?.isRead !== undefined) {
     conditions.push(eq(alerts.isRead, filters.isRead));
   }
-  if (filters?.userId) {
-    conditions.push(eq(alerts.userId, filters.userId));
+  if (filters?.userId !== undefined) {
+    conditions.push(userAlertScope(filters.userId));
   }
 
   if (conditions.length > 0) {
@@ -29,11 +33,17 @@ export async function findAllAlerts(filters?: {
   return db.select().from(alerts).orderBy(desc(alerts.createdAt));
 }
 
+export async function findAlertById(id: number) {
+  const db = getDb();
+  const rows = await db.select().from(alerts).where(eq(alerts.id, id)).limit(1);
+  return rows[0] || null;
+}
+
 export async function findUnreadAlerts(userId?: number) {
   const db = getDb();
-  if (userId) {
+  if (userId !== undefined) {
     return db.select().from(alerts)
-      .where(and(eq(alerts.isRead, false), eq(alerts.userId, userId)))
+      .where(and(eq(alerts.isRead, false), userAlertScope(userId)))
       .orderBy(desc(alerts.createdAt));
   }
   return db.select().from(alerts)
@@ -49,9 +59,9 @@ export async function markAlertAsRead(id: number) {
 
 export async function markAllAlertsAsRead(userId?: number) {
   const db = getDb();
-  if (userId) {
+  if (userId !== undefined) {
     await db.update(alerts).set({ isRead: true })
-      .where(and(eq(alerts.isRead, false), eq(alerts.userId, userId)));
+      .where(and(eq(alerts.isRead, false), userAlertScope(userId)));
   } else {
     await db.update(alerts).set({ isRead: true })
       .where(eq(alerts.isRead, false));
@@ -72,14 +82,25 @@ export async function deleteAlert(id: number) {
   return { success: true };
 }
 
-export async function getAlertStats() {
+export async function getAlertStats(userId?: number) {
   const db = getDb();
-  const allAlerts = await db.select().from(alerts);
+  const baseQuery = db
+    .select({
+      total: sql<number>`COUNT(*)`,
+      unread: sql<number>`COALESCE(SUM(CASE WHEN ${alerts.isRead} = false THEN 1 ELSE 0 END), 0)`,
+      critical: sql<number>`COALESCE(SUM(CASE WHEN ${alerts.severity} = 'critical' THEN 1 ELSE 0 END), 0)`,
+      high: sql<number>`COALESCE(SUM(CASE WHEN ${alerts.severity} = 'high' THEN 1 ELSE 0 END), 0)`,
+    })
+    .from(alerts);
 
-  const total = allAlerts.length;
-  const unread = allAlerts.filter(a => !a.isRead).length;
-  const critical = allAlerts.filter(a => a.severity === "critical").length;
-  const high = allAlerts.filter(a => a.severity === "high").length;
+  const [agg] = userId !== undefined
+    ? await baseQuery.where(userAlertScope(userId))
+    : await baseQuery;
 
-  return { total, unread, critical, high };
+  return {
+    total: Number(agg?.total ?? 0),
+    unread: Number(agg?.unread ?? 0),
+    critical: Number(agg?.critical ?? 0),
+    high: Number(agg?.high ?? 0),
+  };
 }
