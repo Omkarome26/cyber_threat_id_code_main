@@ -289,7 +289,7 @@ function AuthLayoutContent({
         />
       </div>
 
-      <SidebarInset>
+      <SidebarInset className="h-screen overflow-y-auto">
         {isMobile && (
           <div className="flex border-b h-14 items-center justify-between bg-background/95 px-4 backdrop-blur supports-backdrop-filter:backdrop-blur sticky top-0 z-40">
             <div className="flex items-center gap-2">
@@ -311,7 +311,9 @@ function AuthLayoutContent({
             </div>
           </header>
         )}
-        <main className="flex-1 p-6">{children}</main>
+        <main className="flex-1 w-full max-w-7xl mx-auto p-6 space-y-6">
+          {children}
+        </main>
       </SidebarInset>
     </>
   );
