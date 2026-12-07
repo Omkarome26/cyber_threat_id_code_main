@@ -15,7 +15,7 @@
 - **Canvas Particle Network**: Interactive cyan/violet node-and-link canvas that pauses automatically when `document.hidden` is true (`visibilitychange`) and disables motion under `prefers-reduced-motion: reduce`.
 - **Background Layers**: Animated radial mesh gradient (`.soc-mesh-bg`), subtle cyber grid overlay (`.soc-grid-overlay`), and floating geometric shapes (`.soc-float`).
 - **Glassmorphic Card**: Translucent surface (`bg-card/75 backdrop-blur-xl`) with subtle cyan border highlight.
-- **Authentication**: Kimi OAuth primary flow when configured; Demo Login (`Demo Admin` / `Demo Analyst` + local credential form) displayed only when `ENABLE_DEMO_LOGIN=true` and `NODE_ENV !== "production"`.
+- **Authentication**: Standalone JWT session cookie authentication with username/password sign-in, plus optional quick Dev Demo buttons (`Demo Admin` / `Demo Analyst`) displayed only when `ENABLE_DEMO_LOGIN=true` and `NODE_ENV !== "production"`.
 
 ## 3. Site-Wide CSS Animations & Layout (`app/src/components/AuthLayout.tsx`)
 - **Pure CSS Motion (zero animation libraries)**:

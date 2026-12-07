@@ -26,8 +26,8 @@ APP_SECRET=some-secret-key-12345-some-secret-key-12345
 ENABLE_DEMO_LOGIN=true
 ```
 Optional variables:
-- `KIMI_AUTH_URL` / `KIMI_OPEN_URL` for Kimi OAuth
 - `ABUSEIPDB_API_KEY` for AbuseIPDB IP reputation checks
+- `GOOGLE_SAFE_BROWSING_KEY`, `VIRUSTOTAL_API_KEY`, `URLHAUS_AUTH_KEY` for external URL threat intel lookups
 - `WEBHOOK_URL` for Slack or Discord critical alert notifications
 
 ### 2. Install Dependencies & Push Database Schema

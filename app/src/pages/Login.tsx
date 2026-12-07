@@ -4,25 +4,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
-import { Separator } from "@/components/ui/separator";
 import { trpc } from "@/providers/trpc";
-import { Shield, Lock, Sparkles, Terminal, KeyRound } from "lucide-react";
-
-function getOAuthUrl() {
-  const authUrl = import.meta.env.VITE_AUTH_URL;
-  const appID = import.meta.env.VITE_APP_ID;
-  const redirectUri = `${window.location.origin}/api/oauth/callback`;
-  const state = btoa(redirectUri);
-
-  const url = new URL(`${authUrl}/api/oauth/authorize`);
-  url.searchParams.set("client_id", appID);
-  url.searchParams.set("redirect_uri", redirectUri);
-  url.searchParams.set("response_type", "code");
-  url.searchParams.set("scope", "profile");
-  url.searchParams.set("state", state);
-
-  return url.toString();
-}
+import { Shield, Lock, Sparkles, Terminal } from "lucide-react";
 
 function ParticleNetworkCanvas() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -78,9 +61,10 @@ function ParticleNetworkCanvas() {
             ctx.beginPath();
             ctx.moveTo(p.x, p.y);
             ctx.lineTo(q.x, q.y);
-            ctx.strokeStyle = p.isAccent || q.isAccent
-              ? `rgba(139, 92, 246, ${alpha})`
-              : `rgba(34, 211, 238, ${alpha})`;
+            ctx.strokeStyle =
+              p.isAccent || q.isAccent
+                ? `rgba(139, 92, 246, ${alpha})`
+                : `rgba(34, 211, 238, ${alpha})`;
             ctx.lineWidth = 1;
             ctx.stroke();
           }
@@ -164,7 +148,6 @@ export default function Login() {
     loginMutation.mutate({ username, password });
   };
 
-  const oauthEnabled = capabilities?.oauthEnabled ?? false;
   const demoLoginEnabled = capabilities?.demoLoginEnabled ?? false;
 
   return (
@@ -215,127 +198,91 @@ export default function Login() {
               Cyber Threat Intelligence
             </CardTitle>
             <CardDescription className="text-xs">
-              Authenticate to access real-time threat monitoring, heuristic analysis, and incident alerts
+              Sign in to access threat monitoring, heuristic analysis, URL scanning, and incident alerts
             </CardDescription>
           </div>
         </CardHeader>
 
         <CardContent className="space-y-5">
-          {oauthEnabled && (
+          <form onSubmit={handleSubmit} className="space-y-3.5">
+            <div className="space-y-1.5">
+              <Label htmlFor="username" className="text-xs">
+                Username
+              </Label>
+              <Input
+                id="username"
+                type="text"
+                placeholder="admin"
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                className="bg-background/60"
+                required
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="password" className="text-xs">
+                Password
+              </Label>
+              <Input
+                id="password"
+                type="password"
+                placeholder="••••••••"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                className="bg-background/60"
+                required
+              />
+            </div>
+            {error && (
+              <p className="text-xs text-destructive bg-destructive/10 border border-destructive/20 rounded-md px-3 py-2 text-center">
+                {error}
+              </p>
+            )}
             <Button
+              type="submit"
               className="w-full shadow-lg shadow-primary/20"
               size="lg"
-              onClick={() => {
-                window.location.href = getOAuthUrl();
-              }}
+              disabled={loginMutation.isPending || demoMutation.isPending}
             >
-              <KeyRound className="h-4 w-4 mr-2" />
-              Sign In with Kimi OAuth
+              <Lock className="h-4 w-4 mr-2" />
+              {loginMutation.isPending ? "Authenticating..." : "Sign In"}
             </Button>
-          )}
-
-          {oauthEnabled && demoLoginEnabled && (
-            <div className="relative flex items-center py-1">
-              <Separator className="flex-1" />
-              <span className="px-3 text-[10px] uppercase tracking-wider text-muted-foreground font-mono">
-                or local demo
-              </span>
-              <Separator className="flex-1" />
-            </div>
-          )}
+          </form>
 
           {demoLoginEnabled && (
-            <div className="space-y-4">
-              <form onSubmit={handleSubmit} className="space-y-3.5">
-                <div className="space-y-1.5">
-                  <Label htmlFor="username" className="text-xs">
-                    Username
-                  </Label>
-                  <Input
-                    id="username"
-                    type="text"
-                    placeholder="admin"
-                    value={username}
-                    onChange={(e) => setUsername(e.target.value)}
-                    className="bg-background/60"
-                    required
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="password" className="text-xs">
-                    Password
-                  </Label>
-                  <Input
-                    id="password"
-                    type="password"
-                    placeholder="••••••••"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    className="bg-background/60"
-                    required
-                  />
-                </div>
-                {error && (
-                  <p className="text-xs text-destructive bg-destructive/10 border border-destructive/20 rounded-md px-3 py-2 text-center">
-                    {error}
-                  </p>
-                )}
-                <Button
-                  type="submit"
-                  className="w-full"
-                  size="lg"
-                  disabled={loginMutation.isPending || demoMutation.isPending}
-                >
-                  <Lock className="h-4 w-4 mr-2" />
-                  {loginMutation.isPending ? "Authenticating..." : "Sign In"}
-                </Button>
-              </form>
-
-              <div className="rounded-lg border border-border/70 bg-muted/30 p-3 space-y-2.5">
-                <div className="flex items-center justify-between text-[11px] text-muted-foreground">
-                  <span className="flex items-center gap-1.5 font-medium">
-                    <Terminal className="h-3.5 w-3.5 text-primary" />
-                    Demo Mode Active
-                  </span>
-                  <span className="font-mono text-[10px]">ENABLE_DEMO_LOGIN=true</span>
-                </div>
-                <div className="grid grid-cols-2 gap-2">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className="text-xs"
-                    disabled={demoMutation.isPending}
-                    onClick={() => demoMutation.mutate({ role: "admin" })}
-                  >
-                    <Sparkles className="h-3 w-3 mr-1.5 text-primary" />
-                    Demo Admin
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className="text-xs"
-                    disabled={demoMutation.isPending}
-                    onClick={() => demoMutation.mutate({ role: "user" })}
-                  >
-                    Demo Analyst
-                  </Button>
-                </div>
-                <p className="text-[10px] text-muted-foreground font-mono text-center">
-                  admin / admin123 &bull; analyst / analyst123
-                </p>
+            <div className="rounded-lg border border-border/70 bg-muted/30 p-3 space-y-2.5">
+              <div className="flex items-center justify-between text-[11px] text-muted-foreground">
+                <span className="flex items-center gap-1.5 font-medium">
+                  <Terminal className="h-3.5 w-3.5 text-primary" />
+                  Quick Dev Access
+                </span>
+                <span className="font-mono text-[10px]">ENABLE_DEMO_LOGIN=true</span>
               </div>
-            </div>
-          )}
-
-          {!oauthEnabled && !demoLoginEnabled && (
-            <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-4 text-center space-y-1.5">
-              <p className="text-sm font-medium text-amber-400">
-                Authentication Not Configured
-              </p>
-              <p className="text-xs text-muted-foreground">
-                Configure Kimi OAuth (<code className="font-mono">KIMI_AUTH_URL</code>) or enable local demo mode (<code className="font-mono">ENABLE_DEMO_LOGIN=true</code>).
+              <div className="grid grid-cols-2 gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="text-xs"
+                  disabled={demoMutation.isPending}
+                  onClick={() => demoMutation.mutate({ role: "admin" })}
+                >
+                  <Sparkles className="h-3 w-3 mr-1.5 text-primary" />
+                  Demo Admin
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="text-xs"
+                  disabled={demoMutation.isPending}
+                  onClick={() => demoMutation.mutate({ role: "user" })}
+                >
+                  Demo Analyst
+                </Button>
+              </div>
+              <p className="text-[10px] text-muted-foreground font-mono text-center">
+                admin / admin123 &bull; analyst / analyst123
               </p>
             </div>
           )}

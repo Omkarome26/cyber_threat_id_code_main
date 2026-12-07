@@ -4,7 +4,7 @@ import { TRPCError } from "@trpc/server";
 import { Session } from "@contracts/constants";
 import { getSessionCookieOptions } from "./lib/cookies";
 import { env } from "./lib/env";
-import { signSessionToken } from "./oauth/session";
+import { signSessionToken } from "./auth/session";
 import { findUserByUnionId, upsertUser, updateUserRole } from "./queries/users";
 import { createRouter, authedQuery, publicQuery } from "./middleware";
 
@@ -50,7 +50,6 @@ async function issueSessionForDemoUser(
 export const authRouter = createRouter({
   me: authedQuery.query((opts) => opts.ctx.user),
   capabilities: publicQuery.query(() => ({
-    oauthEnabled: Boolean(env.authUrl && env.appId && !env.authUrl.includes("localhost:3000")),
     demoLoginEnabled: env.enableDemoLogin,
     isProduction: env.isProduction,
   })),
@@ -80,13 +79,6 @@ export const authRouter = createRouter({
       }),
     )
     .mutation(async ({ input, ctx }) => {
-      if (!env.enableDemoLogin) {
-        throw new TRPCError({
-          code: "FORBIDDEN",
-          message: "Local credential login is disabled in this environment. Use Kimi OAuth.",
-        });
-      }
-
       const expectedAdminUser = process.env.ADMIN_USERNAME || "admin";
       const expectedAdminPass = process.env.ADMIN_PASSWORD || "admin123";
       const expectedAnalystUser = process.env.ANALYST_USERNAME || "analyst";

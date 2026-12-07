@@ -8,8 +8,7 @@ import { optionalIpSchema, optionalPortSchema } from "@contracts/validation";
 import { appRouter } from "./router";
 import { createContext } from "./context";
 import { env } from "./lib/env";
-import { authenticateRequest, createOAuthCallbackHandler } from "./oauth/auth";
-import { Paths } from "@contracts/constants";
+import { authenticateRequest } from "./auth/session";
 import { verifyAndTouchApiKey } from "./queries/api-keys";
 import { analyzeThreatHeuristic, type ThreatTypeValue } from "./lib/heuristic";
 import { createNetworkLog, createThreat } from "./queries/threats";
@@ -22,7 +21,6 @@ import { recordAuditLog } from "./queries/audit";
 const app = new Hono<{ Bindings: HttpBindings }>();
 
 app.use(bodyLimit({ maxSize: 50 * 1024 * 1024 }));
-app.get(Paths.oauthCallback, createOAuthCallbackHandler());
 
 // ─── Real-Time SOC SSE Stream ───
 app.get("/api/events", async (c) => {

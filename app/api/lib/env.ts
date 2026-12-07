@@ -1,13 +1,13 @@
 import "dotenv/config";
 
-function optional(primary: string, fallback?: string): string {
-  return process.env[primary] || (fallback ? process.env[fallback] : undefined) || "";
+function optional(name: string): string {
+  return process.env[name] || "";
 }
 
-function requiredInProd(primary: string, fallback?: string): string {
-  const value = optional(primary, fallback);
+function requiredInProd(name: string): string {
+  const value = optional(name);
   if (!value && process.env.NODE_ENV === "production") {
-    throw new Error(`Missing required environment variable: ${primary}`);
+    throw new Error(`Missing required environment variable: ${name}`);
   }
   return value;
 }
@@ -15,13 +15,10 @@ function requiredInProd(primary: string, fallback?: string): string {
 const isProduction = process.env.NODE_ENV === "production";
 
 export const env = {
-  appId: requiredInProd("KIMI_APP_ID", "APP_ID"),
-  appSecret: requiredInProd("KIMI_APP_SECRET", "APP_SECRET"),
+  appId: optional("APP_ID") || "cti-soc-app",
+  appSecret: requiredInProd("APP_SECRET"),
   isProduction,
   databaseUrl: requiredInProd("DATABASE_URL"),
-  authUrl: optional("KIMI_AUTH_URL", "AUTH_URL"),
-  openUrl: optional("KIMI_OPEN_URL", "OPEN_URL"),
-  ownerUnionId: process.env.OWNER_UNION_ID ?? "",
   enableDemoLogin: !isProduction && process.env.ENABLE_DEMO_LOGIN === "true",
   abuseIpDbKey: process.env.ABUSEIPDB_API_KEY ?? "",
   webhookUrl: process.env.WEBHOOK_URL ?? "",
