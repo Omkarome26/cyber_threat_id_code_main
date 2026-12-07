@@ -29,17 +29,20 @@ export function useAuth(_options?: UseAuthOptions) {
   const logout = useCallback(() => logoutMutation.mutate(), [logoutMutation]);
 
   const isAdmin = user?.role === "admin";
+  const isResponder = user?.role === "responder" || user?.role === "admin";
 
   return useMemo(
     () => ({
       user: user ?? null,
+      role: user?.role ?? "analyst",
       isAuthenticated: !!user,
       isLoading: isLoading || logoutMutation.isPending,
       isAdmin,
+      isResponder,
       error,
       logout,
       refresh: refetch,
     }),
-    [user, isLoading, logoutMutation.isPending, isAdmin, error, logout, refetch],
+    [user, isLoading, logoutMutation.isPending, isAdmin, isResponder, error, logout, refetch],
   );
 }

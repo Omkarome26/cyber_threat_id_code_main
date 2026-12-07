@@ -26,13 +26,19 @@ async function seed() {
         role: "admin",
       },
       {
+        unionId: "mock-responder-id",
+        name: "SOC Responder",
+        email: "responder@soc.local",
+        role: "responder",
+      },
+      {
         unionId: "mock-analyst-id",
         name: "SOC Analyst",
         email: "analyst@soc.local",
-        role: "user",
+        role: "analyst",
       },
     ]);
-    console.log("Inserted default demo admin & analyst users");
+    console.log("Inserted default demo admin, responder & analyst users");
   }
 
   const existingIpCache = await db.select({ count: sql<number>`COUNT(*)` }).from(ipReputationCache);

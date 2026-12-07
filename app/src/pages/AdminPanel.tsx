@@ -5,6 +5,13 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Skeleton } from "@/components/ui/skeleton";
 import { AnimatedNumber } from "@/components/AnimatedNumber";
@@ -17,8 +24,6 @@ import {
   Shield,
   AlertTriangle,
   Bug,
-  UserCheck,
-  UserX,
   Crown,
   Flame,
   KeyRound,
@@ -62,7 +67,7 @@ export default function AdminPanel() {
   const [roleConfirm, setRoleConfirm] = useState<{
     id: number;
     name: string;
-    nextRole: "admin" | "user";
+    nextRole: "analyst" | "responder" | "admin";
   } | null>(null);
   const [newKeyName, setNewKeyName] = useState("");
   const [createdRawKey, setCreatedRawKey] = useState<string | null>(null);
@@ -197,7 +202,7 @@ export default function AdminPanel() {
             title="Total Users"
             value={stats?.users.total ?? 0}
             icon={Users}
-            description={`${stats?.users.admins ?? 0} admins, ${stats?.users.regularUsers ?? 0} analysts`}
+            description={`${stats?.users.admins ?? 0} admins, ${stats?.users.responders ?? 0} responders, ${stats?.users.analysts ?? 0} analysts`}
             staggerClass="stagger-1"
           />
           <StatCard
@@ -291,8 +296,14 @@ export default function AdminPanel() {
                                   <Crown className="h-3 w-3 mr-1" />
                                   Admin
                                 </Badge>
+                              ) : user.role === "responder" ? (
+                                <Badge variant="secondary" className="capitalize">
+                                  Responder
+                                </Badge>
                               ) : (
-                                <Badge variant="outline">User</Badge>
+                                <Badge variant="outline" className="capitalize">
+                                  Analyst
+                                </Badge>
                               )}
                             </td>
                             <td className="py-3 px-4 text-xs text-muted-foreground">
@@ -301,38 +312,35 @@ export default function AdminPanel() {
                                 : "Never"}
                             </td>
                             <td className="py-3 px-4">
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                className="h-8"
-                                title={
-                                  isSelf
-                                    ? "You cannot demote yourself"
-                                    : isLastAdmin
-                                    ? "Cannot demote the last remaining administrator"
-                                    : undefined
-                                }
-                                onClick={() =>
+                              <Select
+                                value={user.role}
+                                disabled={updateRole.isPending}
+                                onValueChange={(nextRole) => {
+                                  if (nextRole === user.role) return;
+                                  if (demoteBlocked && nextRole !== "admin") {
+                                    toast.error(
+                                      isSelf
+                                        ? "You cannot demote yourself."
+                                        : "Cannot demote the last remaining administrator."
+                                    );
+                                    return;
+                                  }
                                   setRoleConfirm({
                                     id: user.id,
                                     name: user.name || `User #${user.id}`,
-                                    nextRole: user.role === "admin" ? "user" : "admin",
-                                  })
-                                }
-                                disabled={updateRole.isPending || demoteBlocked}
+                                    nextRole: nextRole as "analyst" | "responder" | "admin",
+                                  });
+                                }}
                               >
-                                {user.role === "admin" ? (
-                                  <>
-                                    <UserX className="h-3.5 w-3.5 mr-1" />
-                                    Demote
-                                  </>
-                                ) : (
-                                  <>
-                                    <UserCheck className="h-3.5 w-3.5 mr-1" />
-                                    Promote
-                                  </>
-                                )}
-                              </Button>
+                                <SelectTrigger className="h-8 w-[130px] text-xs capitalize">
+                                  <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                  <SelectItem value="analyst">Analyst (T1)</SelectItem>
+                                  <SelectItem value="responder">Responder (T2)</SelectItem>
+                                  <SelectItem value="admin">Admin (T3)</SelectItem>
+                                </SelectContent>
+                              </Select>
                             </td>
                           </tr>
                         );
@@ -686,18 +694,16 @@ export default function AdminPanel() {
       <ConfirmDialog
         open={roleConfirm !== null}
         onOpenChange={(open) => !open && setRoleConfirm(null)}
-        title={
-          roleConfirm?.nextRole === "admin"
-            ? `Promote ${roleConfirm?.name} to Admin?`
-            : `Demote ${roleConfirm?.name} to Standard User?`
-        }
+        title={`Change ${roleConfirm?.name}'s role to ${roleConfirm?.nextRole}?`}
         description={
           roleConfirm?.nextRole === "admin"
-            ? "This user will gain full administrative privileges including user management and threat deletion."
-            : "This user will lose administrative access."
+            ? "This user will gain full administrative privileges including user management, API keys, and threat deletion."
+            : roleConfirm?.nextRole === "responder"
+            ? "This user will have Tier-2 Responder access (update threat statuses, complete remediation playbooks, resolve issues)."
+            : "This user will have Tier-1 Analyst access (read-only telemetry, scanners, and reporting)."
         }
-        confirmLabel={roleConfirm?.nextRole === "admin" ? "Promote" : "Demote"}
-        destructive={roleConfirm?.nextRole === "user"}
+        confirmLabel="Update Role"
+        destructive={roleConfirm?.nextRole !== "admin"}
         isPending={updateRole.isPending}
         onConfirm={() => {
           if (roleConfirm) {

@@ -31,7 +31,7 @@ const phaseStyles: Record<string, string> = {
 };
 
 export default function Resolutions() {
-  const { isAdmin } = useAuth();
+  const { isResponder } = useAuth();
   const utils = trpc.useUtils();
   const [statusFilter, setStatusFilter] = useState<"active" | "open_all">("active");
   const [selectedId, setSelectedId] = useState<number | null>(null);
@@ -345,6 +345,7 @@ export default function Resolutions() {
                           <Checkbox
                             id={`step-${selectedThreat.id}-${step.stepNumber}`}
                             checked={isChecked}
+                            disabled={!isResponder}
                             onCheckedChange={(next) =>
                               toggleStep(selectedThreat.id, step.stepNumber, Boolean(next))
                             }
@@ -422,9 +423,9 @@ export default function Resolutions() {
                     </ul>
                   </div>
 
-                  {/* Admin Status Transition Controls */}
+                  {/* Responder / Admin Status Transition Controls */}
                   <Separator />
-                  {isAdmin ? (
+                  {isResponder ? (
                     <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pt-1">
                       <p className="text-xs text-muted-foreground">
                         Update threat lifecycle status after executing remediation steps:

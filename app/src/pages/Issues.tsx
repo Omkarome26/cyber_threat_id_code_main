@@ -37,7 +37,7 @@ const priorityColors: Record<string, string> = {
 };
 
 export default function Issues() {
-  const { isAdmin } = useAuth();
+  const { isAdmin, isResponder } = useAuth();
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [selectedIssue, setSelectedIssue] = useState<any>(null);
   const [detailOpen, setDetailOpen] = useState(false);
@@ -259,7 +259,7 @@ export default function Issues() {
                   </div>
                 )}
               </div>
-              {isAdmin && selectedIssue.status !== "resolved" && selectedIssue.status !== "closed" && (
+              {isResponder && selectedIssue.status !== "resolved" && selectedIssue.status !== "closed" && (
                 <div className="flex gap-2 pt-2">
                   {selectedIssue.status === "open" && (
                     <Button

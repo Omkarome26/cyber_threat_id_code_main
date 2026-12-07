@@ -23,12 +23,12 @@ export const alertRouter = createRouter({
     .query(({ ctx, input }) =>
       findAllAlerts({
         ...input,
-        userId: ctx.user.role === "user" ? ctx.user.id : undefined,
+        userId: ctx.user.role === "analyst" ? ctx.user.id : undefined,
       })
     ),
 
   unread: authedQuery.query(({ ctx }) =>
-    findUnreadAlerts(ctx.user.role === "user" ? ctx.user.id : undefined)
+    findUnreadAlerts(ctx.user.role === "analyst" ? ctx.user.id : undefined)
   ),
 
   markRead: authedQuery
@@ -53,7 +53,7 @@ export const alertRouter = createRouter({
 
   markAllRead: authedQuery
     .mutation(({ ctx }) =>
-      markAllAlertsAsRead(ctx.user.role === "user" ? ctx.user.id : undefined)
+      markAllAlertsAsRead(ctx.user.role === "analyst" ? ctx.user.id : undefined)
     ),
 
   create: adminQuery
@@ -74,6 +74,6 @@ export const alertRouter = createRouter({
     .mutation(({ input }) => deleteAlert(input.id)),
 
   stats: authedQuery.query(({ ctx }) =>
-    getAlertStats(ctx.user.role === "user" ? ctx.user.id : undefined)
+    getAlertStats(ctx.user.role === "analyst" ? ctx.user.id : undefined)
   ),
 });

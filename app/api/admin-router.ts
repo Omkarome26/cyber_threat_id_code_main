@@ -55,6 +55,28 @@ const SIMULATED_INCIDENTS = [
   },
 ];
 
+export function validateRoleGovernanceChange(params: {
+  actorId: number;
+  targetId: number;
+  targetCurrentRole: string;
+  nextRole: "analyst" | "responder" | "admin";
+  totalAdmins: number;
+}) {
+  if (params.targetId === params.actorId && params.nextRole !== "admin") {
+    throw new TRPCError({
+      code: "BAD_REQUEST",
+      message: "You cannot demote yourself.",
+    });
+  }
+
+  if (params.targetCurrentRole === "admin" && params.nextRole !== "admin" && params.totalAdmins <= 1) {
+    throw new TRPCError({
+      code: "BAD_REQUEST",
+      message: "Cannot demote the last remaining administrator.",
+    });
+  }
+}
+
 export const adminRouter = createRouter({
   users: adminQuery.query(() => findAllUsers()),
 
@@ -62,31 +84,23 @@ export const adminRouter = createRouter({
     .input(
       z.object({
         id: z.number(),
-        role: z.enum(["user", "admin"]),
+        role: z.enum(["analyst", "responder", "admin"]),
       })
     )
     .mutation(async ({ ctx, input }) => {
-      if (input.id === ctx.user.id && input.role !== "admin") {
-        throw new TRPCError({
-          code: "BAD_REQUEST",
-          message: "You cannot demote yourself.",
-        });
-      }
-
       const target = await findUserById(input.id);
       if (!target) {
         throw new TRPCError({ code: "NOT_FOUND", message: "User not found" });
       }
 
-      if (target.role === "admin" && input.role === "user") {
-        const totalAdmins = await countAdmins();
-        if (totalAdmins <= 1) {
-          throw new TRPCError({
-            code: "BAD_REQUEST",
-            message: "Cannot demote the last remaining administrator.",
-          });
-        }
-      }
+      const totalAdmins = await countAdmins();
+      validateRoleGovernanceChange({
+        actorId: ctx.user.id,
+        targetId: input.id,
+        targetCurrentRole: target.role,
+        nextRole: input.role,
+        totalAdmins,
+      });
 
       const updated = await updateUserRole(input.id, input.role);
       await recordAuditLog({

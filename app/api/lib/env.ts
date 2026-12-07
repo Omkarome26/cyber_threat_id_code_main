@@ -25,4 +25,5 @@ export const env = {
   googleSafeBrowsingKey: process.env.GOOGLE_SAFE_BROWSING_KEY ?? "",
   virusTotalApiKey: process.env.VIRUSTOTAL_API_KEY ?? "",
   urlhausAuthKey: process.env.URLHAUS_AUTH_KEY ?? "",
+  malwareBazaarApiKey: process.env.MALWAREBAZAAR_API_KEY ?? "",
 };

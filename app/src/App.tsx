@@ -4,6 +4,8 @@ import Dashboard from "./pages/Dashboard";
 import Threats from "./pages/Threats";
 import Resolutions from "./pages/Resolutions";
 import UrlScanner from "./pages/UrlScanner";
+import HashChecker from "./pages/HashChecker";
+import EmailAnalyzer from "./pages/EmailAnalyzer";
 import Alerts from "./pages/Alerts";
 import Analytics from "./pages/Analytics";
 import ReportIssue from "./pages/ReportIssue";
@@ -26,6 +28,8 @@ export default function App() {
               <Route path="/threats" element={<Threats />} />
               <Route path="/resolutions" element={<Resolutions />} />
               <Route path="/url-scanner" element={<UrlScanner />} />
+              <Route path="/hash-checker" element={<HashChecker />} />
+              <Route path="/email-analyzer" element={<EmailAnalyzer />} />
               <Route path="/alerts" element={<Alerts />} />
               <Route path="/analytics" element={<Analytics />} />
               <Route path="/report-issue" element={<ReportIssue />} />

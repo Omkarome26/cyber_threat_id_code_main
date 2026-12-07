@@ -8,7 +8,7 @@ import { dispatchWebhookNotification } from "./lib/webhook";
 import { createAlert } from "./queries/alerts";
 import { recordAuditLog } from "./queries/audit";
 import { getRemediationProgress, setRemediationStep } from "./queries/remediation";
-import { createRouter, authedQuery, adminQuery } from "./middleware";
+import { createRouter, authedQuery, responderQuery, adminQuery } from "./middleware";
 import {
   findAllThreats,
   findThreatById,
@@ -130,7 +130,7 @@ export const threatRouter = createRouter({
       return created;
     }),
 
-  update: adminQuery
+  update: responderQuery
     .input(
       z.object({
         id: z.number(),
@@ -224,7 +224,7 @@ export const threatRouter = createRouter({
     .input(z.object({ threatId: z.number() }))
     .query(({ input }) => getRemediationProgress(input.threatId)),
 
-  toggleRemediationStep: authedQuery
+  toggleRemediationStep: responderQuery
     .input(
       z.object({
         threatId: z.number(),

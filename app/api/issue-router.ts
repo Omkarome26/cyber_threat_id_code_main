@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { createRouter, authedQuery, adminQuery } from "./middleware";
+import { createRouter, authedQuery, responderQuery, adminQuery } from "./middleware";
 import {
   findAllIssues,
   findIssueById,
@@ -20,7 +20,7 @@ export const issueRouter = createRouter({
       }).optional()
     )
     .query(({ ctx, input }) => {
-      if (ctx.user.role === "admin") {
+      if (ctx.user.role === "admin" || ctx.user.role === "responder") {
         return findAllIssues(input || {});
       }
       return findIssuesByUser(ctx.user.id);
@@ -31,7 +31,7 @@ export const issueRouter = createRouter({
     .query(async ({ ctx, input }) => {
       const issue = await findIssueById(input.id);
       if (!issue) return null;
-      if (ctx.user.role === "user" && issue.reportedBy !== ctx.user.id) {
+      if (ctx.user.role === "analyst" && issue.reportedBy !== ctx.user.id) {
         return null;
       }
       return issue;
@@ -60,7 +60,7 @@ export const issueRouter = createRouter({
       })
     ),
 
-  update: adminQuery
+  update: responderQuery
     .input(
       z.object({
         id: z.number(),

@@ -11,14 +11,18 @@ import {
   index,
 } from "drizzle-orm/mysql-core";
 
-// ─── Users Table (Auth) ───
+// ─── Users Table (Auth + TOTP 2FA + Tiered RBAC) ───
 export const users = mysqlTable("users", {
   id: int("id").autoincrement().primaryKey(),
   unionId: varchar("unionId", { length: 255 }).notNull().unique(),
   name: varchar("name", { length: 255 }),
   email: varchar("email", { length: 320 }),
   avatar: text("avatar"),
-  role: mysqlEnum("role", ["user", "admin"]).default("user").notNull(),
+  role: mysqlEnum("role", ["analyst", "responder", "admin"])
+    .default("analyst")
+    .notNull(),
+  totpSecret: varchar("totpSecret", { length: 128 }),
+  totpEnabled: boolean("totpEnabled").default(false).notNull(),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt")
     .defaultNow()
@@ -290,3 +294,75 @@ export const urlScans = mysqlTable(
 );
 
 export type UrlScan = typeof urlScans.$inferSelect;
+
+// ─── File Hash / Malware Scans ───
+export const hashScans = mysqlTable(
+  "hash_scans",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    hash: varchar("hash", { length: 128 }).notNull(),
+    hashType: mysqlEnum("hashType", ["md5", "sha1", "sha256"]).notNull(),
+    fileName: varchar("fileName", { length: 255 }),
+    fileSize: bigint("fileSize", { mode: "number", unsigned: true }),
+    verdict: mysqlEnum("verdict", ["clean", "suspicious", "malicious", "unknown"]).notNull(),
+    riskScore: int("riskScore").notNull(),
+    family: varchar("family", { length: 120 }),
+    reportJson: text("reportJson").notNull(),
+    scannedBy: bigint("scannedBy", { mode: "number", unsigned: true }).notNull(),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  (table) => ({
+    hashIdx: index("hash_scan_hash_idx").on(table.hash),
+    verdictIdx: index("hash_scan_verdict_idx").on(table.verdict),
+  })
+);
+
+export type HashScan = typeof hashScans.$inferSelect;
+
+// ─── Email Header Phishing Scans ───
+export const emailScans = mysqlTable(
+  "email_scans",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    subject: varchar("subject", { length: 255 }),
+    fromDomain: varchar("fromDomain", { length: 255 }),
+    returnPathDomain: varchar("returnPathDomain", { length: 255 }),
+    verdict: mysqlEnum("verdict", ["safe", "suspicious", "malicious"]).notNull(),
+    riskScore: int("riskScore").notNull(),
+    reportJson: text("reportJson").notNull(),
+    scannedBy: bigint("scannedBy", { mode: "number", unsigned: true }).notNull(),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  (table) => ({
+    verdictIdx: index("email_scan_verdict_idx").on(table.verdict),
+    createdAtIdx: index("email_scan_created_idx").on(table.createdAt),
+  })
+);
+
+export type EmailScan = typeof emailScans.$inferSelect;
+
+// ─── CISA Known Exploited Vulnerabilities (KEV) Cache ───
+export const cisaKevCache = mysqlTable(
+  "cisa_kev_cache",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    cveId: varchar("cveId", { length: 32 }).notNull().unique(),
+    vendorProject: varchar("vendorProject", { length: 255 }).notNull(),
+    product: varchar("product", { length: 255 }).notNull(),
+    vulnerabilityName: text("vulnerabilityName").notNull(),
+    dateAdded: varchar("dateAdded", { length: 20 }),
+    dueDate: varchar("dueDate", { length: 20 }),
+    knownRansomwareCampaignUse: varchar("knownRansomwareCampaignUse", { length: 32 })
+      .default("Unknown")
+      .notNull(),
+    shortDescription: text("shortDescription"),
+    requiredAction: text("requiredAction"),
+    fetchedAt: timestamp("fetchedAt").defaultNow().notNull(),
+  },
+  (table) => ({
+    vendorIdx: index("kev_vendor_idx").on(table.vendorProject),
+    ransomwareIdx: index("kev_ransom_idx").on(table.knownRansomwareCampaignUse),
+  })
+);
+
+export type CisaKevEntry = typeof cisaKevCache.$inferSelect;

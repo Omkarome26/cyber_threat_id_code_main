@@ -4,8 +4,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
+import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp";
 import { trpc } from "@/providers/trpc";
-import { Shield, Lock, Sparkles, Terminal } from "lucide-react";
+import { Shield, Lock, Sparkles, Terminal, KeyRound } from "lucide-react";
 
 function ParticleNetworkCanvas() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -120,16 +121,32 @@ function ParticleNetworkCanvas() {
 export default function Login() {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
+  const [challengeToken, setChallengeToken] = useState<string | null>(null);
+  const [totpCode, setTotpCode] = useState("");
   const [error, setError] = useState<string | null>(null);
 
   const { data: capabilities } = trpc.auth.capabilities.useQuery();
 
   const loginMutation = trpc.auth.login.useMutation({
-    onSuccess: () => {
+    onSuccess: (res) => {
+      if (res.requiresTotp && res.challengeToken) {
+        setChallengeToken(res.challengeToken);
+        setError(null);
+        return;
+      }
       window.location.href = "/";
     },
     onError: (err) => {
       setError(err.message || "Invalid username or password");
+    },
+  });
+
+  const verifyTotpMutation = trpc.auth.verifyTotpLogin.useMutation({
+    onSuccess: () => {
+      window.location.href = "/";
+    },
+    onError: (err) => {
+      setError(err.message || "Invalid 6-digit authenticator code");
     },
   });
 
@@ -146,6 +163,13 @@ export default function Login() {
     e.preventDefault();
     setError(null);
     loginMutation.mutate({ username, password });
+  };
+
+  const handleTotpSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!challengeToken || totpCode.length !== 6) return;
+    setError(null);
+    verifyTotpMutation.mutate({ challengeToken, code: totpCode });
   };
 
   const demoLoginEnabled = capabilities?.demoLoginEnabled ?? false;
@@ -204,85 +228,151 @@ export default function Login() {
         </CardHeader>
 
         <CardContent className="space-y-5">
-          <form onSubmit={handleSubmit} className="space-y-3.5">
-            <div className="space-y-1.5">
-              <Label htmlFor="username" className="text-xs">
-                Username
-              </Label>
-              <Input
-                id="username"
-                type="text"
-                placeholder="admin"
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                className="bg-background/60"
-                required
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="password" className="text-xs">
-                Password
-              </Label>
-              <Input
-                id="password"
-                type="password"
-                placeholder="••••••••"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className="bg-background/60"
-                required
-              />
-            </div>
-            {error && (
-              <p className="text-xs text-destructive bg-destructive/10 border border-destructive/20 rounded-md px-3 py-2 text-center">
-                {error}
-              </p>
-            )}
-            <Button
-              type="submit"
-              className="w-full shadow-lg shadow-primary/20"
-              size="lg"
-              disabled={loginMutation.isPending || demoMutation.isPending}
-            >
-              <Lock className="h-4 w-4 mr-2" />
-              {loginMutation.isPending ? "Authenticating..." : "Sign In"}
-            </Button>
-          </form>
+          {challengeToken ? (
+            <form onSubmit={handleTotpSubmit} className="space-y-4">
+              <div className="text-center space-y-1">
+                <div className="mx-auto h-10 w-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center">
+                  <KeyRound className="h-5 w-5" />
+                </div>
+                <p className="text-sm font-semibold">Two-Factor Verification</p>
+                <p className="text-xs text-muted-foreground">
+                  Enter the 6-digit code from your authenticator app
+                </p>
+              </div>
+              <div className="flex justify-center">
+                <InputOTP
+                  maxLength={6}
+                  value={totpCode}
+                  onChange={setTotpCode}
+                >
+                  <InputOTPGroup>
+                    <InputOTPSlot index={0} />
+                    <InputOTPSlot index={1} />
+                    <InputOTPSlot index={2} />
+                    <InputOTPSlot index={3} />
+                    <InputOTPSlot index={4} />
+                    <InputOTPSlot index={5} />
+                  </InputOTPGroup>
+                </InputOTP>
+              </div>
+              {error && (
+                <p className="text-xs text-destructive bg-destructive/10 border border-destructive/20 rounded-md px-3 py-2 text-center">
+                  {error}
+                </p>
+              )}
+              <Button
+                type="submit"
+                className="w-full"
+                size="lg"
+                disabled={verifyTotpMutation.isPending || totpCode.length !== 6}
+              >
+                {verifyTotpMutation.isPending ? "Verifying..." : "Verify & Sign In"}
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="w-full text-xs"
+                onClick={() => {
+                  setChallengeToken(null);
+                  setTotpCode("");
+                  setError(null);
+                }}
+              >
+                Back to password login
+              </Button>
+            </form>
+          ) : (
+            <form onSubmit={handleSubmit} className="space-y-3.5">
+              <div className="space-y-1.5">
+                <Label htmlFor="username" className="text-xs">
+                  Username
+                </Label>
+                <Input
+                  id="username"
+                  type="text"
+                  placeholder="admin"
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                  className="bg-background/60"
+                  required
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="password" className="text-xs">
+                  Password
+                </Label>
+                <Input
+                  id="password"
+                  type="password"
+                  placeholder="••••••••"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  className="bg-background/60"
+                  required
+                />
+              </div>
+              {error && (
+                <p className="text-xs text-destructive bg-destructive/10 border border-destructive/20 rounded-md px-3 py-2 text-center">
+                  {error}
+                </p>
+              )}
+              <Button
+                type="submit"
+                className="w-full shadow-lg shadow-primary/20"
+                size="lg"
+                disabled={loginMutation.isPending || demoMutation.isPending}
+              >
+                <Lock className="h-4 w-4 mr-2" />
+                {loginMutation.isPending ? "Authenticating..." : "Sign In"}
+              </Button>
+            </form>
+          )}
 
           {demoLoginEnabled && (
             <div className="rounded-lg border border-border/70 bg-muted/30 p-3 space-y-2.5">
               <div className="flex items-center justify-between text-[11px] text-muted-foreground">
                 <span className="flex items-center gap-1.5 font-medium">
                   <Terminal className="h-3.5 w-3.5 text-primary" />
-                  Quick Dev Access
+                  Quick Dev Access (Bypasses 2FA)
                 </span>
                 <span className="font-mono text-[10px]">ENABLE_DEMO_LOGIN=true</span>
               </div>
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-3 gap-2">
                 <Button
                   type="button"
                   variant="outline"
                   size="sm"
-                  className="text-xs"
+                  className="text-xs px-2"
                   disabled={demoMutation.isPending}
                   onClick={() => demoMutation.mutate({ role: "admin" })}
                 >
-                  <Sparkles className="h-3 w-3 mr-1.5 text-primary" />
-                  Demo Admin
+                  <Sparkles className="h-3 w-3 mr-1 text-primary" />
+                  Admin
                 </Button>
                 <Button
                   type="button"
                   variant="outline"
                   size="sm"
-                  className="text-xs"
+                  className="text-xs px-2"
                   disabled={demoMutation.isPending}
-                  onClick={() => demoMutation.mutate({ role: "user" })}
+                  onClick={() => demoMutation.mutate({ role: "responder" })}
                 >
-                  Demo Analyst
+                  Responder
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="text-xs px-2"
+                  disabled={demoMutation.isPending}
+                  onClick={() => demoMutation.mutate({ role: "analyst" })}
+                >
+                  Analyst
                 </Button>
               </div>
               <p className="text-[10px] text-muted-foreground font-mono text-center">
-                admin / admin123 &bull; analyst / analyst123
+                admin / admin123 &bull; responder / responder123 &bull; analyst / analyst123
               </p>
             </div>
           )}

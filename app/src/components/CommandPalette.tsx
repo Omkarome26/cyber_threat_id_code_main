@@ -29,6 +29,8 @@ import {
   Flame,
   Search,
   GlobeLock,
+  FileKey2,
+  MailWarning,
 } from "lucide-react";
 
 export function CommandPalette({
@@ -143,6 +145,14 @@ export function CommandPalette({
               <GlobeLock className="mr-2 h-4 w-4" />
               <span>Website / URL Threat Scanner</span>
             </CommandItem>
+            <CommandItem onSelect={() => runAction(() => navigate("/hash-checker"))}>
+              <FileKey2 className="mr-2 h-4 w-4" />
+              <span>Zero-Upload File Hash Checker</span>
+            </CommandItem>
+            <CommandItem onSelect={() => runAction(() => navigate("/email-analyzer"))}>
+              <MailWarning className="mr-2 h-4 w-4" />
+              <span>Email Header Phishing Analyzer</span>
+            </CommandItem>
             <CommandItem onSelect={() => runAction(() => navigate("/alerts"))}>
               <Bell className="mr-2 h-4 w-4" />
               <span>Alerts Stream</span>
@@ -160,17 +170,15 @@ export function CommandPalette({
               <span>Report Issue</span>
             </CommandItem>
             {isAdmin && (
-              <>
-                <CommandItem onSelect={() => runAction(() => navigate("/admin"))}>
-                  <Users className="mr-2 h-4 w-4" />
-                  <span>Admin Panel</span>
-                </CommandItem>
-                <CommandItem onSelect={() => runAction(() => navigate("/settings"))}>
-                  <Settings className="mr-2 h-4 w-4" />
-                  <span>Settings &amp; Webhooks</span>
-                </CommandItem>
-              </>
+              <CommandItem onSelect={() => runAction(() => navigate("/admin"))}>
+                <Users className="mr-2 h-4 w-4" />
+                <span>Admin Panel</span>
+              </CommandItem>
             )}
+            <CommandItem onSelect={() => runAction(() => navigate("/settings"))}>
+              <Settings className="mr-2 h-4 w-4" />
+              <span>Settings, 2FA &amp; Webhooks</span>
+            </CommandItem>
           </CommandGroup>
 
           <CommandSeparator />

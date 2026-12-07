@@ -46,15 +46,24 @@ export async function upsertUser(data: {
     email: data.email,
     avatar: data.avatar,
     lastSignInAt: data.lastSignInAt || new Date(),
-    role: "user",
+    role: "analyst",
   }).$returningId();
 
   return findUserById(result.id);
 }
 
-export async function updateUserRole(id: number, role: "user" | "admin") {
+export async function updateUserRole(id: number, role: "analyst" | "responder" | "admin") {
   const db = getDb();
   await db.update(users).set({ role }).where(eq(users.id, id));
+  return findUserById(id);
+}
+
+export async function updateUserTotp(
+  id: number,
+  data: { totpSecret?: string | null; totpEnabled?: boolean }
+) {
+  const db = getDb();
+  await db.update(users).set(data).where(eq(users.id, id));
   return findUserById(id);
 }
 
@@ -73,13 +82,16 @@ export async function getUserStats() {
     .select({
       total: sql<number>`COUNT(*)`,
       admins: sql<number>`COALESCE(SUM(CASE WHEN ${users.role} = 'admin' THEN 1 ELSE 0 END), 0)`,
-      regularUsers: sql<number>`COALESCE(SUM(CASE WHEN ${users.role} = 'user' THEN 1 ELSE 0 END), 0)`,
+      responders: sql<number>`COALESCE(SUM(CASE WHEN ${users.role} = 'responder' THEN 1 ELSE 0 END), 0)`,
+      analysts: sql<number>`COALESCE(SUM(CASE WHEN ${users.role} = 'analyst' THEN 1 ELSE 0 END), 0)`,
     })
     .from(users);
 
   return {
     total: Number(agg?.total ?? 0),
     admins: Number(agg?.admins ?? 0),
-    regularUsers: Number(agg?.regularUsers ?? 0),
+    responders: Number(agg?.responders ?? 0),
+    analysts: Number(agg?.analysts ?? 0),
+    regularUsers: Number(agg?.analysts ?? 0) + Number(agg?.responders ?? 0),
   };
 }

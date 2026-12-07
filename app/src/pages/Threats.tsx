@@ -3,6 +3,8 @@ import { useSearchParams } from "react-router";
 import { trpc } from "@/providers/trpc";
 import { isValidIpOrCidr } from "@contracts/validation";
 import { buildResolutionPlaybook } from "@contracts/resolutions";
+import { evaluateThreatSla } from "@contracts/sla";
+import { buildStixBundle } from "@contracts/stix";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -54,6 +56,9 @@ import {
   Play,
   Rows3,
   Rows4,
+  Clock,
+  FileJson,
+  Printer,
 } from "lucide-react";
 
 const threatTypes = [
@@ -76,10 +81,16 @@ function escapeCsv(value: unknown): string {
 }
 
 export default function Threats() {
-  const { isAdmin } = useAuth();
+  const { isAdmin, isResponder } = useAuth();
   const { paused, togglePaused } = useLiveStream();
   const secondsAgo = useSecondsAgo();
+  const [nowMs, setNowMs] = useState(() => Date.now());
   const [searchParams, setSearchParams] = useSearchParams();
+
+  useEffect(() => {
+    const id = setInterval(() => setNowMs(Date.now()), 30000);
+    return () => clearInterval(id);
+  }, []);
 
   const [search, setSearch] = useState(() => searchParams.get("search") || "");
   const [filters, setFilters] = useState<{
@@ -387,6 +398,87 @@ export default function Threats() {
       ].join("\n")
     : "# No source IP recorded for this threat indicator";
 
+  const handleDownloadStix = () => {
+    if (!selectedThreat) return;
+    const bundle = buildStixBundle(selectedThreat);
+    const blob = new Blob([JSON.stringify(bundle, null, 2)], {
+      type: "application/stix+json;charset=utf-8;",
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `stix-2.1-threat-${selectedThreat.id}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    toast.success(`Exported STIX 2.1 bundle for Threat #${selectedThreat.id}`);
+  };
+
+  const handleExportPdfReport = () => {
+    if (!selectedThreat || !playbook) return;
+    const sla = evaluateThreatSla(selectedThreat, nowMs);
+    const printWin = window.open("", "_blank", "width=900,height=800");
+    if (!printWin) {
+      toast.error("Allow popups to export the print-ready PDF report");
+      return;
+    }
+    const esc = (s: unknown) =>
+      String(s ?? "-")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;");
+
+    const stepsHtml = playbook.steps
+      .map((s) => {
+        const done = Boolean(completedMap.get(s.stepNumber));
+        return `<li><strong>[${done ? "DONE" : "PENDING"}] Step ${s.stepNumber} (${esc(
+          s.phase
+        )}): ${esc(s.title)}</strong><br/><span>${esc(
+          s.description
+        )}</span><br/><em>Verify: ${esc(s.verification)}</em></li>`;
+      })
+      .join("");
+
+    printWin.document.write(`<!doctype html><html><head><title>Incident Report #${selectedThreat.id}</title>
+      <style>
+        body { font-family: Inter, Arial, sans-serif; color: #0f172a; margin: 32px; line-height: 1.5; }
+        h1 { margin: 0 0 6px; font-size: 22px; }
+        h2 { margin-top: 22px; font-size: 15px; border-bottom: 1px solid #cbd5e1; padding-bottom: 4px; }
+        .meta { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; background: #f8fafc; padding: 12px; border: 1px solid #e2e8f0; border-radius: 6px; font-size: 12px; }
+        .mono { font-family: "JetBrains Mono", monospace; }
+        .badge { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: 600; background: #e2e8f0; text-transform: uppercase; }
+        ul, ol { padding-left: 20px; font-size: 13px; }
+        li { margin-bottom: 8px; }
+        pre { background: #0f172a; color: #38bdf8; padding: 10px; border-radius: 6px; font-size: 11px; }
+      </style></head><body>
+      <div><span class="badge">${esc(selectedThreat.severity)}</span> <span class="badge">${esc(selectedThreat.status)}</span> <span class="badge">SLA: ${esc(sla.label)}</span></div>
+      <h1>Incident Report #${selectedThreat.id}: ${esc(selectedThreat.title)}</h1>
+      <p>${esc(selectedThreat.description || "No description provided.")}</p>
+      <h2>Threat Metadata &amp; Network IOCs</h2>
+      <div class="meta">
+        <div><strong>Category:</strong> ${esc(selectedThreat.threatType)}</div>
+        <div><strong>Source IP:</strong> <span class="mono">${esc(selectedThreat.sourceIp)}</span></div>
+        <div><strong>Target IP:</strong> <span class="mono">${esc(selectedThreat.targetIp)}</span></div>
+        <div><strong>Port / Protocol:</strong> <span class="mono">${esc(selectedThreat.port)} / ${esc(selectedThreat.protocol)}</span></div>
+        <div><strong>Heuristic Verdict:</strong> ${esc(selectedThreat.mlPrediction)} (${Math.round((selectedThreat.confidence ?? 0) * 100)}%)</div>
+        <div><strong>MITRE ATT&amp;CK:</strong> ${esc(selectedThreat.mitreTactic)} (${esc(selectedThreat.mitreTechnique)})</div>
+        <div><strong>Detected:</strong> ${esc(new Date(selectedThreat.createdAt).toLocaleString())}</div>
+        <div><strong>Updated:</strong> ${esc(new Date(selectedThreat.updatedAt).toLocaleString())}</div>
+        <div><strong>OSINT Reputation:</strong> ${osintData ? `${esc(osintData.country)} | Abuse ${osintData.abuseScore}/100` : "N/A"}</div>
+      </div>
+      <h2>How to Overcome &amp; What to Apply</h2>
+      <p><strong>Immediate Priority:</strong> ${esc(playbook.priorityAction)}</p>
+      <ol>${stepsHtml}</ol>
+      <h2>Firewall Containment Commands</h2>
+      <pre>${esc(firewallCommands)}</pre>
+      <h2>Long-Term Hardening</h2>
+      <ul>${playbook.hardening.map((h) => `<li>${esc(h)}</li>`).join("")}</ul>
+      <script>window.onload = function () { window.print(); };</script>
+    </body></html>`);
+    printWin.document.close();
+  };
+
+  const selectedSla = selectedThreat ? evaluateThreatSla(selectedThreat, nowMs) : null;
+
   const inspectorContent = selectedThreat ? (
     <div className="space-y-4">
       <div className="flex items-start justify-between gap-2">
@@ -404,6 +496,15 @@ export default function Threats() {
             <Badge variant="outline" className="capitalize text-xs">
               {selectedThreat.threatType.replace(/_/g, " ")}
             </Badge>
+            {selectedSla && selectedThreat.status === "active" && (
+              <Badge
+                variant={selectedSla.breached ? "destructive" : "outline"}
+                className="font-mono text-[10px]"
+              >
+                <Clock className="h-2.5 w-2.5 mr-1" />
+                {selectedSla.label}
+              </Badge>
+            )}
           </div>
           <h3 className="text-base font-semibold leading-snug">{selectedThreat.title}</h3>
         </div>
@@ -418,6 +519,18 @@ export default function Threats() {
             <Trash2 className="h-4 w-4" />
           </Button>
         )}
+      </div>
+
+      {/* Threat Sharing & Executive Exports */}
+      <div className="flex flex-wrap gap-2">
+        <Button variant="outline" size="sm" className="h-7 text-xs" onClick={handleDownloadStix}>
+          <FileJson className="h-3.5 w-3.5 mr-1.5 text-primary" />
+          Download STIX 2.1
+        </Button>
+        <Button variant="outline" size="sm" className="h-7 text-xs" onClick={handleExportPdfReport}>
+          <Printer className="h-3.5 w-3.5 mr-1.5 text-primary" />
+          Export Incident Report (PDF)
+        </Button>
       </div>
 
       <p className="text-xs text-muted-foreground leading-relaxed">
@@ -523,11 +636,11 @@ export default function Threats() {
         </div>
       )}
 
-      {/* Admin Status Editor */}
-      {isAdmin && (
+      {/* Responder / Admin Status Editor */}
+      {isResponder && (
         <div className="space-y-2">
           <Label className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-            Admin Status Editor
+            Incident Status Editor
           </Label>
           <div className="flex items-center gap-2">
             <Select value={inspectorStatus} onValueChange={setInspectorStatus}>
@@ -602,6 +715,7 @@ export default function Threats() {
                     <Checkbox
                       id={`wb-step-${selectedThreat.id}-${step.stepNumber}`}
                       checked={checked}
+                      disabled={!isResponder}
                       onCheckedChange={(next) =>
                         toggleStepMutation.mutate({
                           threatId: selectedThreat.id,
@@ -943,7 +1057,7 @@ export default function Threats() {
                       <tr className="border-b bg-muted/40 text-xs">
                         <th className={`text-left font-medium ${cellPad}`}>Threat</th>
                         <th className={`text-left font-medium ${cellPad}`}>Severity</th>
-                        <th className={`text-left font-medium ${cellPad}`}>Status</th>
+                        <th className={`text-left font-medium ${cellPad}`}>Status / SLA</th>
                         <th className={`text-left font-medium ${cellPad}`}>Source IP</th>
                         <th className={`text-left font-medium ${cellPad}`}>MITRE</th>
                       </tr>
@@ -960,6 +1074,7 @@ export default function Threats() {
                       ) : paginated.length > 0 ? (
                         paginated.map((threat) => {
                           const isSelected = threat.id === selectedThreat?.id;
+                          const sla = evaluateThreatSla(threat, nowMs);
                           return (
                             <tr
                               key={threat.id}
@@ -991,20 +1106,31 @@ export default function Threats() {
                                 </Badge>
                               </td>
                               <td className={cellPad}>
-                                <span className="inline-flex items-center gap-1.5 text-xs capitalize">
-                                  <span
-                                    className={`h-2 w-2 rounded-full ${
-                                      threat.status === "active"
-                                        ? "bg-rose-500"
-                                        : threat.status === "mitigated"
-                                        ? "bg-emerald-500"
-                                        : threat.status === "investigating"
-                                        ? "bg-amber-500"
-                                        : "bg-sky-500"
-                                    }`}
-                                  />
-                                  {threat.status}
-                                </span>
+                                <div className="flex flex-col gap-1">
+                                  <span className="inline-flex items-center gap-1.5 text-xs capitalize">
+                                    <span
+                                      className={`h-2 w-2 rounded-full ${
+                                        threat.status === "active"
+                                          ? "bg-rose-500"
+                                          : threat.status === "mitigated"
+                                          ? "bg-emerald-500"
+                                          : threat.status === "investigating"
+                                          ? "bg-amber-500"
+                                          : "bg-sky-500"
+                                      }`}
+                                    />
+                                    {threat.status}
+                                  </span>
+                                  {threat.status === "active" && (
+                                    <span
+                                      className={`text-[10px] font-mono ${
+                                        sla.breached ? "text-rose-500 font-semibold" : "text-muted-foreground"
+                                      }`}
+                                    >
+                                      {sla.label}
+                                    </span>
+                                  )}
+                                </div>
                               </td>
                               <td className={`${cellPad} font-mono text-xs`}>
                                 <div className="inline-flex items-center gap-1">

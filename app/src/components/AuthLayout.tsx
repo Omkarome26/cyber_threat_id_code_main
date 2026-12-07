@@ -11,6 +11,9 @@ import {
   Sidebar,
   SidebarContent,
   SidebarFooter,
+  SidebarGroup,
+  SidebarGroupContent,
+  SidebarGroupLabel,
   SidebarHeader,
   SidebarInset,
   SidebarMenu,
@@ -36,6 +39,8 @@ import {
   Moon,
   Wrench,
   GlobeLock,
+  FileKey2,
+  MailWarning,
   Pause,
   Play,
 } from "lucide-react";
@@ -55,26 +60,29 @@ const DEFAULT_WIDTH = 260;
 const MIN_WIDTH = 200;
 const MAX_WIDTH = 400;
 
-function getMenuItems(isAdmin: boolean) {
-  const items = [
+function getMenuGroups(isAdmin: boolean) {
+  const coreItems = [
     { icon: LayoutDashboard, label: "Dashboard", path: "/" },
     { icon: Shield, label: "Threats", path: "/threats" },
     { icon: Wrench, label: "Resolutions", path: "/resolutions" },
-    { icon: GlobeLock, label: "URL Scanner", path: "/url-scanner" },
     { icon: Bell, label: "Alerts", path: "/alerts" },
     { icon: BarChart3, label: "Analytics", path: "/analytics" },
-    { icon: FileWarning, label: "Report Issue", path: "/report-issue" },
-    { icon: Bug, label: "Issues", path: "/issues" },
   ];
 
-  if (isAdmin) {
-    items.push(
-      { icon: Users, label: "Admin Panel", path: "/admin" },
-      { icon: Settings, label: "Settings", path: "/settings" }
-    );
-  }
+  const toolItems = [
+    { icon: GlobeLock, label: "URL Scanner", path: "/url-scanner" },
+    { icon: FileKey2, label: "Hash Checker", path: "/hash-checker" },
+    { icon: MailWarning, label: "Email Analyzer", path: "/email-analyzer" },
+  ];
 
-  return items;
+  const opsItems = [
+    { icon: FileWarning, label: "Report Issue", path: "/report-issue" },
+    { icon: Bug, label: "Issues", path: "/issues" },
+    ...(isAdmin ? [{ icon: Users, label: "Admin Panel", path: "/admin" }] : []),
+    { icon: Settings, label: "Settings", path: "/settings" },
+  ];
+
+  return { coreItems, toolItems, opsItems };
 }
 
 export default function AuthLayout({
@@ -162,7 +170,7 @@ function AuthLayoutContent({
   children,
   setSidebarWidth,
 }: AuthLayoutContentProps) {
-  const { user, logout, isAdmin } = useAuth();
+  const { user, logout, isAdmin, role } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
   const { state, toggleSidebar } = useSidebar();
@@ -301,8 +309,9 @@ function AuthLayoutContent({
     }
   }, [unreadAlerts, navigate]);
 
-  const menuItems = getMenuItems(isAdmin || false);
-  const activeMenuItem = menuItems.find((item) => item.path === location.pathname);
+  const { coreItems, toolItems, opsItems } = getMenuGroups(isAdmin || false);
+  const allMenuItems = [...coreItems, ...toolItems, ...opsItems];
+  const activeMenuItem = allMenuItems.find((item) => item.path === location.pathname);
 
   useEffect(() => {
     if (isCollapsed) {
@@ -366,34 +375,88 @@ function AuthLayoutContent({
           </SidebarHeader>
 
           <SidebarContent className="gap-0 pt-2">
-            <SidebarMenu className="px-2 py-1 space-y-0.5">
-              {menuItems.map((item) => {
-                const isActive = location.pathname === item.path;
-                return (
-                  <SidebarMenuItem key={item.path}>
-                    <SidebarMenuButton
-                      isActive={isActive}
-                      onClick={() => navigate(item.path)}
-                      tooltip={item.label}
-                      className="h-10 transition-all font-normal"
-                    >
-                      <item.icon
-                        className={`h-4 w-4 ${isActive ? "text-primary" : ""}`}
-                      />
-                      <span>{item.label}</span>
-                      {item.label === "Alerts" && unreadCount > 0 && (
-                        <Badge
-                          variant="destructive"
-                          className="ml-auto text-[10px] min-w-5 h-5 px-1.5 flex items-center justify-center tabular-nums"
+            <SidebarGroup className="py-1">
+              <SidebarGroupContent>
+                <SidebarMenu className="space-y-0.5">
+                  {coreItems.map((item) => {
+                    const isActive = location.pathname === item.path;
+                    return (
+                      <SidebarMenuItem key={item.path}>
+                        <SidebarMenuButton
+                          isActive={isActive}
+                          onClick={() => navigate(item.path)}
+                          tooltip={item.label}
+                          className="h-9 transition-all font-normal"
                         >
-                          {unreadCount > 99 ? "99+" : unreadCount}
-                        </Badge>
-                      )}
-                    </SidebarMenuButton>
-                  </SidebarMenuItem>
-                );
-              })}
-            </SidebarMenu>
+                          <item.icon className={`h-4 w-4 ${isActive ? "text-primary" : ""}`} />
+                          <span>{item.label}</span>
+                          {item.label === "Alerts" && unreadCount > 0 && (
+                            <Badge
+                              variant="destructive"
+                              className="ml-auto text-[10px] min-w-5 h-5 px-1.5 flex items-center justify-center tabular-nums"
+                            >
+                              {unreadCount > 99 ? "99+" : unreadCount}
+                            </Badge>
+                          )}
+                        </SidebarMenuButton>
+                      </SidebarMenuItem>
+                    );
+                  })}
+                </SidebarMenu>
+              </SidebarGroupContent>
+            </SidebarGroup>
+
+            <SidebarGroup className="py-1">
+              <SidebarGroupLabel className="text-[10px] uppercase tracking-wider text-muted-foreground/80">
+                Threat Tools
+              </SidebarGroupLabel>
+              <SidebarGroupContent>
+                <SidebarMenu className="space-y-0.5">
+                  {toolItems.map((item) => {
+                    const isActive = location.pathname === item.path;
+                    return (
+                      <SidebarMenuItem key={item.path}>
+                        <SidebarMenuButton
+                          isActive={isActive}
+                          onClick={() => navigate(item.path)}
+                          tooltip={item.label}
+                          className="h-9 transition-all font-normal"
+                        >
+                          <item.icon className={`h-4 w-4 ${isActive ? "text-primary" : ""}`} />
+                          <span>{item.label}</span>
+                        </SidebarMenuButton>
+                      </SidebarMenuItem>
+                    );
+                  })}
+                </SidebarMenu>
+              </SidebarGroupContent>
+            </SidebarGroup>
+
+            <SidebarGroup className="py-1">
+              <SidebarGroupLabel className="text-[10px] uppercase tracking-wider text-muted-foreground/80">
+                Operations
+              </SidebarGroupLabel>
+              <SidebarGroupContent>
+                <SidebarMenu className="space-y-0.5">
+                  {opsItems.map((item) => {
+                    const isActive = location.pathname === item.path;
+                    return (
+                      <SidebarMenuItem key={item.path}>
+                        <SidebarMenuButton
+                          isActive={isActive}
+                          onClick={() => navigate(item.path)}
+                          tooltip={item.label}
+                          className="h-9 transition-all font-normal"
+                        >
+                          <item.icon className={`h-4 w-4 ${isActive ? "text-primary" : ""}`} />
+                          <span>{item.label}</span>
+                        </SidebarMenuButton>
+                      </SidebarMenuItem>
+                    );
+                  })}
+                </SidebarMenu>
+              </SidebarGroupContent>
+            </SidebarGroup>
           </SidebarContent>
 
           <SidebarFooter className="p-3 border-t border-border/40">
@@ -402,9 +465,9 @@ function AuthLayoutContent({
                 <div className="flex items-center gap-2">
                   <Badge
                     variant={isAdmin ? "default" : "secondary"}
-                    className="text-[10px]"
+                    className="text-[10px] capitalize"
                   >
-                    {isAdmin ? "Admin" : "Analyst"}
+                    {role}
                   </Badge>
                 </div>
               )}
